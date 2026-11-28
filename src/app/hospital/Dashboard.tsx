@@ -7,12 +7,15 @@
  * - Destaca chamados novos e mostra a contagem no título da aba.
  * - Mostra mapa (OpenStreetMap, sem chave de API), rota, motivos, notas e contato.
  * - Botões de status avisam o usuário pelo WhatsApp/simulador.
+ * - Chamados do simulador ficam OCULTOS por padrão (botão "Simulações" mostra/oculta), para
+ *   não se misturarem com os chamados reais do WhatsApp.
  * O token do painel (DASHBOARD_TOKEN) fica no localStorage deste navegador.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AlertStatus, EmergencyAlert, Severity } from "@/lib/domain/types";
 
 const TOKEN_KEY = "emergencia.dashboard.token";
+const SHOW_SIM_KEY = "emergencia.dashboard.showSimulations";
 const POLL_MS = 5000;
 
 const SEVERITY_TEXT: Record<Severity, string> = { CRITICA: "CRÍTICA", ALTA: "ALTA", MODERADA: "MODERADA", BAIXA: "BAIXA" };
@@ -38,6 +41,14 @@ function readToken(): string {
   }
 }
 
+function readShowSimulations(): boolean {
+  try {
+    return localStorage.getItem(SHOW_SIM_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 function timeAgo(ts: number): string {
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
   if (s < 60) return `há ${s}s`;
@@ -57,6 +68,8 @@ export function Dashboard() {
   const [token, setToken] = useState("");
   const [tokenDraft, setTokenDraft] = useState("");
   const [needsToken, setNeedsToken] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const [showSimulations, setShowSimulations] = useState(false);
   const [alerts, setAlerts] = useState<EmergencyAlert[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"ativos" | "todos">("ativos");
@@ -65,13 +78,31 @@ export function Dashboard() {
   const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
   const knownIds = useRef<Set<string> | null>(null);
 
-  useEffect(() => setToken(readToken()), []);
+  useEffect(() => {
+    setToken(readToken());
+    setShowSimulations(readShowSimulations());
+  }, []);
+
+  function toggleSimulations() {
+    const next = !showSimulations;
+    setShowSimulations(next);
+    try {
+      localStorage.setItem(SHOW_SIM_KEY, String(next));
+    } catch {
+      /* ignora */
+    }
+  }
 
   const headers = useMemo(() => (token ? { Authorization: `Bearer ${token}` } : undefined), [token]);
 
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/alerts?limit=100", { headers, cache: "no-store" });
+      if (res.status === 503) {
+        // Produção sem DASHBOARD_TOKEN: o servidor bloqueia o painel por segurança.
+        setBlocked(true);
+        return;
+      }
       if (res.status === 401) {
         setNeedsToken(true);
         return;
@@ -79,6 +110,7 @@ export function Dashboard() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { alerts: EmergencyAlert[] };
       setNeedsToken(false);
+      setBlocked(false);
       setError(null);
       setLastUpdate(Date.now());
       // Marca como "novos" os chamados que apareceram desde a última consulta.
@@ -100,13 +132,15 @@ export function Dashboard() {
   }, [load]);
 
   // Título da aba mostra quantos chamados novos aguardam.
-  const newCount = alerts.filter((a) => a.status === "NOVO").length;
+  const shown = showSimulations ? alerts : alerts.filter((a) => a.channel !== "simulator");
+  const hiddenSimulations = alerts.length - shown.length;
+  const newCount = shown.filter((a) => a.status === "NOVO").length;
   useEffect(() => {
     document.title = newCount ? `(${newCount}) Painel do hospital · emergencIA` : "Painel do hospital · emergencIA";
   }, [newCount]);
 
-  const visible = filter === "ativos" ? alerts.filter((a) => ACTIVE.includes(a.status)) : alerts;
-  const selected = alerts.find((a) => a.id === selectedId) ?? visible[0] ?? null;
+  const visible = filter === "ativos" ? shown.filter((a) => ACTIVE.includes(a.status)) : shown;
+  const selected = visible.find((a) => a.id === selectedId) ?? visible[0] ?? null;
 
   async function setStatus(alert: EmergencyAlert, status: AlertStatus) {
     const res = await fetch(`/api/alerts/${encodeURIComponent(alert.id)}`, {
@@ -130,6 +164,20 @@ export function Dashboard() {
       /* ignora */
     }
     setToken(tokenDraft);
+  }
+
+  if (blocked) {
+    return (
+      <main className="container" style={{ padding: "32px 16px" }}>
+        <div className="card">
+          <h1 style={{ marginTop: 0 }}>🔒 Painel bloqueado</h1>
+          <p>
+            Este servidor está em produção sem a variável <code>DASHBOARD_TOKEN</code>. Por segurança, o painel
+            fica bloqueado até que ela seja configurada (Vercel → Settings → Environment Variables).
+          </p>
+        </div>
+      </main>
+    );
   }
 
   if (needsToken) {
@@ -162,6 +210,15 @@ export function Dashboard() {
               {f === "ativos" ? "Ativos" : "Todos"}
             </button>
           ))}
+          <button
+            type="button"
+            className={`btn btn-sm ${showSimulations ? "btn-primary" : ""}`}
+            aria-pressed={showSimulations}
+            onClick={toggleSimulations}
+            title="Chamados abertos pelo simulador web (testes/demonstração)"
+          >
+            🧪 Simulações
+          </button>
         </div>
       </div>
       <p className="muted" style={{ margin: "4px 0 0", fontSize: "0.85rem" }} aria-live="polite">
@@ -173,6 +230,14 @@ export function Dashboard() {
           {visible.length === 0 ? (
             <div className="card">
               <p>Nenhum chamado {filter === "ativos" ? "ativo" : ""} no momento.</p>
+              {hiddenSimulations > 0 ? (
+                <p className="muted" style={{ marginTop: 8 }}>
+                  {hiddenSimulations} chamado(s) de simulação oculto(s).{" "}
+                  <button type="button" className="btn btn-sm" onClick={toggleSimulations}>
+                    Mostrar simulações
+                  </button>
+                </p>
+              ) : null}
               <p className="muted" style={{ marginTop: 8 }}>
                 Dica: abra o <a href="/simulador">simulador</a> e descreva um caso grave para ver o chamado chegar aqui.
               </p>
@@ -227,10 +292,15 @@ function AlertDetail({ alert, onStatus }: { alert: EmergencyAlert; onStatus: (a:
               🗺️ Abrir no Google Maps
             </a>
           </div>
+          {loc.geocoded ? (
+            <p className="muted" style={{ margin: "8px 0 0", fontSize: "0.85rem" }}>
+              ⚠️ Localização <strong>aproximada</strong>: calculada a partir do endereço digitado (sem GPS).
+            </p>
+          ) : null}
         </>
       ) : (
         <p className="alert-192" style={{ margin: "12px 0" }}>
-          📍 Sem GPS. Endereço informado: <strong>{loc.address ?? "não informado"}</strong>
+          📍 Sem GPS e endereço não localizado no mapa. Endereço informado: <strong>{loc.address ?? "não informado"}</strong>
         </p>
       )}
 

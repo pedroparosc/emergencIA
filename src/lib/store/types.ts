@@ -40,4 +40,10 @@ export interface Store {
   pushOutbox(sessionId: string, messages: OutgoingMessage[]): Promise<void>;
   /** Retorna e esvazia a fila do simulador. */
   drainOutbox(sessionId: string): Promise<OutgoingMessage[]>;
+
+  /**
+   * Contador de janela fixa para limitar requisições (rate limit).
+   * Soma 1 ao contador `key` na janela atual de `windowSeconds` e devolve o total da janela.
+   */
+  incrementCounter(key: string, windowSeconds: number): Promise<number>;
 }

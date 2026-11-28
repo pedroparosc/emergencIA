@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { updateAlertStatus } from "@/lib/alerts/service";
-import { defaultDeps, isDashboardAuthorized, unauthorized } from "@/lib/server";
+import { dashboardGuard, defaultDeps } from "@/lib/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,14 +15,16 @@ type Context = { params: Promise<{ id: string }> };
 const Patch = z.object({ status: z.enum(["NOVO", "VISUALIZADO", "A_CAMINHO", "FINALIZADO", "CANCELADO"]) });
 
 export async function GET(request: Request, { params }: Context): Promise<Response> {
-  if (!isDashboardAuthorized(request)) return unauthorized();
+  const denied = dashboardGuard(request);
+  if (denied) return denied;
   const { id } = await params;
   const alert = await defaultDeps().store.getAlert(id);
   return alert ? Response.json({ alert }) : Response.json({ error: "Chamado não encontrado" }, { status: 404 });
 }
 
 export async function PATCH(request: Request, { params }: Context): Promise<Response> {
-  if (!isDashboardAuthorized(request)) return unauthorized();
+  const denied = dashboardGuard(request);
+  if (denied) return denied;
   const { id } = await params;
   const parsed = Patch.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Status inválido" }, { status: 400 });

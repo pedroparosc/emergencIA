@@ -127,5 +127,8 @@ API do canal), mais uma rota em `src/app/api/telegram/`. Use `channel: "telegram
   a sessão (a última gravação vence). É raro na prática. A solução seria um lock por sessão no
   Redis.
 - **Base de hospitais estática** e com coordenadas aproximadas.
-- **Sem geocodificação**: endereço digitado vai como texto para o hospital de referência.
+- **Geocodificação best-effort**: o endereço digitado é convertido em coordenadas (Nominatim) para
+  escolher o hospital mais próximo. Se a busca falhar, der timeout ou cair a mais de 50 km do PS
+  mais próximo, o chamado vai ao hospital de referência e o usuário é orientado a mandar o 📍;
+  quando o 📍 chega depois, o chamado é atualizado e a nota indica o PS mais próximo.
 - **Painel único**: todos os hospitais veem todos os chamados (F7.4: login por hospital).
