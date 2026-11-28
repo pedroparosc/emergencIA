@@ -90,13 +90,74 @@ describe("handleIncoming", () => {
     expect(r.messages[1]?.text).toContain("Chamado aberto");
   });
 
-  it("endereço digitado usa o hospital de referência", async () => {
+  it("endereço digitado sem geocodificador usa o hospital de referência", async () => {
     await send("ela desmaiou");
     await send("Rua Vergueiro, 1000");
     const [alert] = await store.listAlerts();
     expect(alert!.location.source).toBe("texto");
     expect(alert!.hospital.id).toBe("hc-fmusp");
     expect(Number.isNaN(alert!.hospital.distanceKm)).toBe(true);
+  });
+
+  it("endereço digitado é geocodificado e vai ao hospital MAIS PRÓXIMO", async () => {
+    const TATUAPE = { lat: -23.54, lng: -46.576 };
+    const asked: string[] = [];
+    deps.geocode = async (address) => (asked.push(address), TATUAPE);
+    await send("ela desmaiou");
+    const r = await send("Rua Tuiuti, 2000 - Tatuapé");
+    const [alert] = await store.listAlerts();
+    expect(asked).toEqual(["Rua Tuiuti, 2000 - Tatuapé"]);
+    expect(alert!.hospital.id).toBe("hm-tatuape");
+    expect(alert!.location).toMatchObject({ ...TATUAPE, source: "texto", geocoded: true });
+    expect(Number.isFinite(alert!.hospital.distanceKm)).toBe(true);
+    expect(r.messages[0]?.text).toContain("aproximada");
+    expect(r.session.location?.geocoded).toBe(true);
+    expect(hospitalAlertText(alert!)).toContain("APROXIMADA");
+  });
+
+  it("geocodificação que falha ou cai longe demais → hospital de referência e aviso ao usuário", async () => {
+    for (const result of [undefined, { lat: -22.9, lng: -43.2 } /* Rio de Janeiro */]) {
+      store = new MemoryStore();
+      deps = { ...deps, store, geocode: async () => result };
+      await send("ela desmaiou");
+      const r = await send("Rua das Flores, 10");
+      const [alert] = await store.listAlerts();
+      expect(alert!.hospital.id).toBe("hc-fmusp");
+      expect(alert!.location.geocoded).toBe(false);
+      expect(alert!.location.lat).toBeUndefined();
+      expect(r.messages[0]?.text).toContain("Não consegui localizar o endereço");
+    }
+  });
+
+  it("📍 enviado depois do chamado por endereço atualiza o chamado e avisa o hospital", async () => {
+    await send("ela desmaiou");
+    await send("Rua Vergueiro, 1000");
+    const r = await send({ kind: "location", lat: -23.54, lng: -46.576 });
+    const [alert] = await store.listAlerts();
+    expect(alert!.location).toMatchObject({ lat: -23.54, lng: -46.576, source: "gps" });
+    expect(alert!.notes.at(-1)?.text).toContain("Localização GPS recebida");
+    // O chamado foi para o hospital de referência; a nota indica o PS mais próximo do GPS.
+    expect(alert!.notes.at(-1)?.text).toContain("Tatuapé");
+    expect(notifier.hospital.at(-1)?.update).toContain("Localização GPS recebida");
+    expect(r.messages[0]?.text).toContain(alert!.id);
+  });
+
+  it("allowDispatch = false não abre chamado e avisa o limite", async () => {
+    deps.allowDispatch = async () => false;
+    await send("ela desmaiou");
+    const r = await send({ kind: "location", ...PAULISTA });
+    expect(await store.listAlerts()).toHaveLength(0);
+    expect(notifier.hospital).toHaveLength(0);
+    expect(r.session.alertId).toBeUndefined();
+    expect(r.messages[0]?.text).toContain("Limite de chamados de simulação");
+    expect(r.messages[0]?.text).toContain("192");
+  });
+
+  it("chamado do simulador é marcado como simulação para o hospital", async () => {
+    await handleIncoming({ channel: "simulator", userId: "sim-abcdef12", input: { kind: "text", text: "ela desmaiou" } }, deps);
+    await handleIncoming({ channel: "simulator", userId: "sim-abcdef12", input: { kind: "location", ...PAULISTA } }, deps);
+    const [alert] = await store.listAlerts();
+    expect(hospitalAlertText(alert!)).toContain("SIMULAÇÃO");
   });
 
   it("falha ao salvar o chamado → manda ligar 192", async () => {

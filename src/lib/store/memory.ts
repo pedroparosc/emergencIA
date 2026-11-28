@@ -14,6 +14,7 @@ export class MemoryStore implements Store {
   private alertIndex: string[] = [];
   private processed = new Set<string>();
   private outbox = new Map<string, OutgoingMessage[]>();
+  private counters = new Map<string, number>();
 
   async getSession(id: string): Promise<Session | null> {
     const s = this.sessions.get(id);
@@ -53,6 +54,16 @@ export class MemoryStore implements Store {
 
   async pushOutbox(sessionId: string, messages: OutgoingMessage[]): Promise<void> {
     this.outbox.set(sessionId, [...(this.outbox.get(sessionId) ?? []), ...messages]);
+  }
+
+  async incrementCounter(key: string, windowSeconds: number): Promise<number> {
+    const window = Math.floor(Date.now() / 1000 / windowSeconds);
+    const k = `${key}:${window}`;
+    const count = (this.counters.get(k) ?? 0) + 1;
+    this.counters.set(k, count);
+    // Limpeza simples para a memória não crescer sem limite em desenvolvimento.
+    if (this.counters.size > 10_000) this.counters.clear();
+    return count;
   }
 
   async drainOutbox(sessionId: string): Promise<OutgoingMessage[]> {

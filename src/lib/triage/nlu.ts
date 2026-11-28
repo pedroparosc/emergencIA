@@ -104,11 +104,74 @@ export interface CriticalSign {
   kind: CriticalKind;
 }
 
-/** Retorna o primeiro sinal crítico encontrado (motivo + natureza), ou `undefined`. */
+/* -------------------------------------------------------------------------- */
+/* Negação                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** Palavras que negam o que vem logo depois ("ele NÃO desmaiou", "NUNCA convulsionou"). */
+const NEGATORS = new Set(["nao", "nunca", "nem", "jamais"]);
+
+/** Quantas palavras antes da expressão olhamos procurando um negador. */
+const NEGATION_WINDOW = 3;
+
+/**
+ * Únicas palavras que podem ficar ENTRE o negador e a expressão: verbos auxiliares, pronomes
+ * oblíquos e intensificadores ("não ESTÁ desmaiado", "não SE debatendo", "não TÁ MAIS sem ar").
+ * Qualquer outra palavra quebra a negação. Isso é proposital e conservador:
+ *   - "não desmaiou mas não respira" → "mas" quebra: "não respira" segue crítico;
+ *   - "não ele desmaiou" (resposta sem vírgula) → "ele" quebra: segue crítico;
+ *   - "não sei se desmaiou" → "sei" quebra: dúvida conta como sinal presente.
+ * Em emergência, um falso alarme é muito menos grave que ignorar um sinal real.
+ */
+const NEGATION_BRIDGE = new Set([
+  "esta", "ta", "estava", "tava", "ficou", "fica", "parece", "parecia", "teve", "tem", "houve",
+  "foi", "chegou", "a", "o", "se", "me", "te", "lhe", "mais", "muito", "tao",
+]);
+
+/** Divide o texto cru em orações pela pontuação (antes de normalizar, que remove a pontuação). */
+function clauses(text: string): string[] {
+  return text.split(/[.,;:!?\n]+/).map(normalize).filter(Boolean);
+}
+
+/** A ocorrência da expressão que começa na palavra `start` está negada? */
+function isNegatedAt(tokens: string[], start: number): boolean {
+  // Expressões que já são negativas ("não respira", "não para de sangrar") não são invertidas
+  // por outro "não" antes: "não, não respira" / "nao nao respira" é ênfase, não negação dupla.
+  if (NEGATORS.has(tokens[start]!)) return false;
+  for (let i = start - 1; i >= Math.max(0, start - NEGATION_WINDOW); i--) {
+    const t = tokens[i]!;
+    if (NEGATORS.has(t)) return true;
+    if (!NEGATION_BRIDGE.has(t)) return false;
+  }
+  return false;
+}
+
+/**
+ * A expressão aparece em alguma oração SEM estar negada? Verifica todas as ocorrências:
+ * "não desmaiou, mas agora desmaiou" conta como presente.
+ */
+function containsAffirmed(clauseList: string[], phrase: string): boolean {
+  const p = phrase.split(" ");
+  for (const clause of clauseList) {
+    const tokens = clause.split(" ");
+    for (let i = 0; i + p.length <= tokens.length; i++) {
+      if (p.every((w, j) => tokens[i + j] === w) && !isNegatedAt(tokens, i)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Retorna o primeiro sinal crítico encontrado (motivo + natureza), ou `undefined`.
+ *
+ * Expressões negadas são ignoradas ("ele não desmaiou", "não está sangrando muito"), mas a
+ * dúvida não ("não sei se ele respira" continua crítico). Expressões que já contêm a negação
+ * ("não respira") funcionam normalmente, porque só olhamos as palavras ANTES delas.
+ */
 export function detectCriticalSign(text: string): CriticalSign | undefined {
-  const n = normalize(text);
+  const list = clauses(text);
   for (const sign of CRITICAL_SIGNS) {
-    if (containsAny(n, sign.phrases)) return { reason: sign.reason, kind: sign.kind };
+    if (sign.phrases.some((p) => containsAffirmed(list, p))) return { reason: sign.reason, kind: sign.kind };
   }
   return undefined;
 }

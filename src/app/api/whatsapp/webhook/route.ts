@@ -7,7 +7,7 @@
  *        processa a conversa logo depois com `after()` (a Meta reenvia se demorarmos a responder).
  */
 import { after } from "next/server";
-import { whatsappAppSecret, whatsappVerifyToken } from "@/lib/config";
+import { failClosed, whatsappAppSecret, whatsappVerifyToken } from "@/lib/config";
 import { handleIncoming } from "@/lib/conversation/orchestrator";
 import { defaultDeps } from "@/lib/server";
 import { sendWhatsAppMessages } from "@/lib/whatsapp/client";
@@ -35,8 +35,12 @@ export async function POST(request: Request): Promise<Response> {
     if (!isValidSignature(rawBody, request.headers.get("x-hub-signature-256"), secret)) {
       return new Response("Assinatura inválida", { status: 401 });
     }
+  } else if (failClosed()) {
+    // Em produção, sem o App Secret qualquer um poderia forjar mensagens e abrir chamados falsos.
+    console.error("[webhook] WHATSAPP_APP_SECRET não configurado em produção: mensagem recusada.");
+    return new Response("Webhook não configurado (WHATSAPP_APP_SECRET ausente)", { status: 503 });
   } else {
-    console.warn("[webhook] WHATSAPP_APP_SECRET não configurado: assinatura NÃO verificada.");
+    console.warn("[webhook] WHATSAPP_APP_SECRET não configurado: assinatura NÃO verificada (só em desenvolvimento).");
   }
 
   let body: unknown;

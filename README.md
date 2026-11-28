@@ -102,7 +102,7 @@ corte, engasgo, choque elétrico, intoxicação, afogamento e outros.
 |---|---|
 | Consentimento (LGPD) | A localização só é pedida com aviso explícito de que será compartilhada com o hospital |
 | Dados mínimos e expiração | Só telefone, localização e respostas da triagem. Sessões expiram em **24 h** e chamados em **30 dias** (TTL no Redis) |
-| Painel protegido | `/hospital` e as APIs de chamados exigem o `DASHBOARD_TOKEN` |
+| Painel protegido | `/hospital` e as APIs de chamados exigem o `DASHBOARD_TOKEN`; sem ele, em produção, ficam bloqueados (fail-closed) |
 | Webhook autenticado | Toda mensagem da Meta tem a assinatura `X-Hub-Signature-256` validada (HMAC-SHA256, comparação em tempo constante) e é deduplicada pelo `message.id` |
 | Decisões explicáveis | A triagem é um sistema de regras: cada gravidade aponta o motivo ("Relato de vítima inconsciente") |
 | Sempre o 192 | Todo caso grave reforça "ligue 192", e toda orientação final traz o aviso legal |
@@ -167,7 +167,8 @@ Upstash Redis. Passo a passo completo, incluindo o WhatsApp, em
 **Variáveis de ambiente:** todas são opcionais em desenvolvimento e estão documentadas em
 [`.env.example`](.env.example). Em produção, as obrigatórias são `DASHBOARD_TOKEN` e o par do
 Redis (`KV_REST_API_URL`/`KV_REST_API_TOKEN`); o WhatsApp precisa também das variáveis
-`WHATSAPP_*`.
+`WHATSAPP_*` (incluindo `WHATSAPP_APP_SECRET`). Em produção o app **bloqueia por padrão** o que
+não estiver configurado, e o simulador só fica no ar com `ENABLE_SIMULATOR=true`.
 
 ### Tecnologias utilizadas
 
@@ -439,7 +440,8 @@ emergencIA/
 - [ ] Alinhar a apresentação aos itens 2 e 4 do edital e montar os slides (F6.4, F6.5)
 - [ ] Ensaio geral cronometrado (F6.6)
 - [ ] Revisão do conteúdo de primeiros socorros por profissional de saúde
-- [ ] 🔶 Evoluções: base CNES, geocodificação de endereço, IA generativa para texto livre, login por hospital, integração com o SAMU 192
+- [x] Geocodificação do endereço digitado (Nominatim)
+- [ ] 🔶 Evoluções: base CNES, IA generativa para texto livre, login por hospital, integração com o SAMU 192
 
 ---
 

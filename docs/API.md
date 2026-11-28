@@ -18,7 +18,8 @@ salvo onde indicado. Os tipos citados estão em
 
 **Token do painel:** `Authorization: Bearer <DASHBOARD_TOKEN>` ou cabeçalho
 `x-dashboard-token: <DASHBOARD_TOKEN>`. Se `DASHBOARD_TOKEN` não estiver definido, o acesso é
-livre (somente desenvolvimento).
+livre **só em desenvolvimento**; em produção as rotas respondem `503`
+(`{"code":"DASHBOARD_NOT_CONFIGURED"}`) até a variável ser configurada.
 
 ---
 
@@ -84,12 +85,19 @@ Resposta `200`:
 | `list` | `text`, `buttonLabel`, `rows[{id,title,description?}]` (até 10) | lista interativa |
 | `location_request` | `text` | botão nativo "Enviar localização" |
 
-Erros: `400` corpo inválido (com `issues` do Zod) · `404` simulador desativado.
+Erros: `400` corpo inválido (com `issues` do Zod) · `404` simulador desativado (padrão em
+produção; ligue com `ENABLE_SIMULATOR=true`) · `429` limite de mensagens por IP (cabeçalho
+`Retry-After`).
+
+Acima de `SIMULATOR_MAX_ALERTS_PER_HOUR` chamados por IP, a conversa continua mas nenhum chamado
+é aberto (o bot avisa e reforça o 192). Chamados do simulador têm `channel: "simulator"`, ficam
+ocultos por padrão no painel e chegam ao `HOSPITAL_WEBHOOK_URL` com `"simulated": true`.
 
 ### `GET /api/simulator?sessionId=...`
 
 Retorna e esvazia a fila de mensagens assíncronas (ex.: mudança de status feita pelo hospital):
 `{ "messages": OutgoingMessage[] }`. O simulador consulta a cada 4 s enquanto há chamado aberto.
+Limite: `SIMULATOR_MAX_POLLS_PER_MINUTE` por IP (`429`).
 
 ---
 
@@ -150,7 +158,8 @@ mais distante, só hospitais com pronto-socorro. Distância em linha reta (Haver
 
 ```json
 { "status": "ok", "store": "redis", "whatsapp": true, "webhookVerifyToken": true,
-  "webhookSignature": true, "dashboardProtected": true, "simulator": true, "time": "…" }
+  "webhookSignature": true, "dashboardProtected": true, "dashboard": "token",
+  "failClosed": true, "geocoding": true, "simulator": false, "time": "…" }
 ```
 
 Mostra só se cada configuração existe, nunca os valores.
