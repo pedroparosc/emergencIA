@@ -120,6 +120,8 @@ um novo deploy** (*Deployments → ⋯ → Redeploy*).
 | `SIMULATOR_MAX_*` | Não | Limites por IP do simulador: mensagens/min (20), polling/min (60), chamados/hora (3) |
 | `GEOCODING`, `GEOCODING_*` | Não | Endereço digitado → hospital mais próximo (Nominatim). `GEOCODING=off` desliga |
 | `ALLOW_INSECURE_DEFAULTS` | **Não use** | `true` desliga o bloqueio por padrão em produção. Só para testes locais |
+| `OPENROUTER_API_KEY` | Não (recomendada) | Chave da [OpenRouter](https://openrouter.ai/keys) para a IA da triagem. Sem ela, só as regras por palavras-chave |
+| `OPENROUTER_MODEL` | Não | Padrão `perplexity/pplx-decider-v1.3:free` (modelo de decisão gratuito) |
 
 > 🔒 **Bloqueio por padrão em produção:** se `DASHBOARD_TOKEN` ou `WHATSAPP_APP_SECRET` faltarem,
 > o recurso correspondente fica **bloqueado** (503) em vez de aberto. O `/api/health` mostra o
@@ -221,9 +223,12 @@ Abra `https://SEU-PROJETO.vercel.app/api/health` e confira:
   "dashboard": "token",
   "failClosed": true,
   "geocoding": true,
-  "simulator": true
+  "simulator": true,
+  "ai": "perplexity/pplx-decider-v1.3:free"
 }
 ```
+
+- [ ] `ai` mostra o nome do modelo (IA da triagem ligada)
 
 - [ ] `store` = `redis`
 - [ ] `whatsapp`, `webhookVerifyToken` e `webhookSignature` = `true`

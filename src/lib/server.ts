@@ -2,16 +2,27 @@
  * Utilitários compartilhados pelas rotas de API (somente servidor).
  */
 import { timingSafeEqual } from "node:crypto";
+import { createDeciderInterpreter } from "@/lib/ai/decider";
 import { DefaultNotifier } from "@/lib/alerts/notifier";
-import type { AlertDeps } from "@/lib/alerts/service";
-import { dashboardToken, failClosed } from "@/lib/config";
+import { aiConfig, dashboardToken, failClosed } from "@/lib/config";
+import type { OrchestratorDeps } from "@/lib/conversation/orchestrator";
 import { geocodeAddress } from "@/lib/geo/geocode";
 import { getStore } from "@/lib/store";
 
-/** Dependências reais (Store configurado + notificador padrão + geocodificador + relógio). */
-export function defaultDeps(): AlertDeps {
+/**
+ * Dependências reais: Store configurado, notificador padrão, geocodificador, relógio do sistema
+ * e, se OPENROUTER_API_KEY estiver definida, a IA da triagem.
+ */
+export function defaultDeps(): OrchestratorDeps {
   const store = getStore();
-  return { store, notifier: new DefaultNotifier(store), now: () => Date.now(), geocode: (address) => geocodeAddress(address) };
+  const ai = aiConfig();
+  return {
+    store,
+    notifier: new DefaultNotifier(store),
+    now: () => Date.now(),
+    geocode: (address) => geocodeAddress(address),
+    interpret: ai ? createDeciderInterpreter(ai) : undefined,
+  };
 }
 
 /**
