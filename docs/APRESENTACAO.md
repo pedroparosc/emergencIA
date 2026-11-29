@@ -15,8 +15,8 @@ demonstração ao vivo com plano B, perguntas prováveis da banca e checklist.
 ## 1. Pitch de 30 segundos
 
 > "Quando acontece um acidente em casa ou no trânsito, quem está do lado não sabe o que fazer e
-> perde minutos preciosos. O **emergencIA** é um assistente no **WhatsApp**, o app que todo
-> brasileiro já tem, que orienta os primeiros socorros passo a passo, avalia a gravidade com
+> perde minutos preciosos. O **emergencIA** é um assistente de conversa pensado para o **WhatsApp**,
+> o app que todo brasileiro já tem, que orienta os primeiros socorros passo a passo, avalia a gravidade com
 > poucas perguntas e, nos casos graves, **aciona automaticamente o hospital mais próximo com a
 > localização da vítima**. Sem baixar nada, sem cadastro, sem precisar explicar tudo por telefone."
 
@@ -27,14 +27,14 @@ demonstração ao vivo com plano B, perguntas prováveis da banca e checklist.
 | 1 | **Capa** | Nome, logo 🚑, equipe, curso, semestre, FMU Tech Inovação 2026.2 | "Somos [equipe] e vamos apresentar o emergencIA." | 0:20 |
 | 2 | **O problema** | Acidentes domésticos e de trânsito; testemunhas leigas; minutos iniciais decisivos; ligação difícil sob estresse (endereço, o que aconteceu) | "Nos primeiros minutos, quem está do lado é quem pode salvar, mas quase ninguém sabe o que fazer." | 1:00 |
 | 3 | **Dados** | 2 ou 3 números com fonte oficial (ver [§2.1](#21-dados-para-o-slide-2-e-3)) | "Isso não é raro: …" | 0:40 |
-| 4 | **A solução** | Print do chat + 3 passos: conte → responda → receba ajuda | Pitch de 30 s | 0:50 |
+| 4 | **A solução** | Print do chat (simulador) + 3 passos: conte → responda → receba ajuda | Pitch de 30 s | 0:50 |
 | 5 | **Como avalia a gravidade** | 4 níveis (🔴🟠🟡🟢) e o que acontece em cada um; sinais críticos pulam direto para o chamado | "Inspirado no Protocolo de Manchester, simplificado para leigos." | 1:00 |
 | 6 | **Chamado automático** | Fluxo: localização → hospital mais próximo → painel do hospital → "equipe a caminho" volta ao usuário | "O hospital recebe gravidade, tipo, localização e telefone em segundos." | 0:50 |
 | 7 | **DEMO ao vivo** | Ver [§3](#3-roteiro-da-demonstração-ao-vivo) | — | 3:00 |
-| 8 | **Tecnologia** | Diagrama de arquitetura (development_plan.md §1); Next.js + WhatsApp Cloud API + Upstash Redis + Vercel | "Uma base de código para o bot, o site e o painel, com deploy automático." | 1:00 |
-| 9 | **Qualidade e segurança** | 132 testes automatizados; assinatura do webhook; LGPD (consentimento, dados mínimos, expiração); conteúdo baseado em protocolos oficiais | "Em saúde, previsível é melhor que criativo: usamos regras auditáveis." | 0:50 |
+| 8 | **Tecnologia** | Diagrama de arquitetura (development_plan.md §1); Next.js + Upstash Redis + Vercel + IA via OpenRouter; integração com a WhatsApp Cloud API pronta | "Uma base de código para o bot, o site e o painel, com deploy automático." | 1:00 |
+| 9 | **Qualidade e segurança** | 169 testes automatizados; assinatura do webhook; LGPD (consentimento, dados mínimos, expiração); conteúdo baseado em protocolos oficiais | "Em saúde, previsível é melhor que criativo: usamos regras auditáveis." | 0:50 |
 | 10 | **Impacto e público** | Famílias, idosos, cuidadores, motoristas e motociclistas; hospitais ganham informação antes da chegada | "Menos tempo perdido, mais informação para quem vai atender." | 0:40 |
-| 11 | **Limitações e próximos passos** | Integração oficial com a Regulação do SAMU 192; base CNES/DataSUS; IA para áudio transcrito; validação com profissionais de saúde | "Sabemos o que falta, e esse é o roadmap." | 0:50 |
+| 11 | **Limitações e próximos passos** | Liberar o WhatsApp (a Meta exige verificação da empresa com CNPJ); integração oficial com a Regulação do SAMU 192; base CNES/DataSUS; IA para áudio transcrito; validação com profissionais de saúde | "Sabemos o que falta, e esse é o roadmap." | 0:50 |
 | 12 | **Encerramento** | QR code para o site/simulador; agradecimento | "Testem agora pelo QR code." | 0:20 |
 
 **Dicas de design dos slides:** fundo claro, vermelho `#c8102e` como cor de destaque (a mesma do
@@ -57,29 +57,31 @@ os números. Fontes sugeridas para pesquisar:
 
 ## 3. Roteiro da demonstração ao vivo
 
-**Preparação (antes de subir no palco):** painel `/hospital` aberto e logado no notebook
-projetado; celular com WhatsApp espelhado (ou o simulador `/simulador` em outra aba); o celular do
-"hospital" já mandou "oi" para o bot hoje (regra das 24 h); `/api/health` conferido.
+**Preparação (antes de subir no palco):** painel `/hospital` aberto e logado numa aba do notebook
+projetado; simulador `/simulador` aberta em outra aba (ou no celular espelhado), já reiniciado;
+`/api/health` conferido (`simulator: true`).
+
+> A demonstração é feita no **simulador web**, que usa exatamente o mesmo motor de triagem, IA e
+> chamados do bot do WhatsApp. O canal WhatsApp está integrado, mas a Meta só libera o envio de
+> mensagens depois da verificação da empresa (CNPJ). Ver a pergunta sobre isso na [§5](#5-perguntas-prováveis-da-banca).
 
 | Tempo | Ação | O que falar |
 |-------|------|-------------|
-| 0:00 | No WhatsApp, enviar: **"meu pai caiu da escada e não acorda"** | "Vou escrever como uma pessoa assustada escreveria." |
+| 0:00 | No simulador, enviar: **"meu pai caiu da escada e não acorda"** | "Vou escrever como uma pessoa assustada escreveria." |
 | 0:15 | Mostrar a resposta: 🚨 caso grave + instruções imediatas + pedido de 📍 | "Ele identificou a queda e um sinal crítico, a pessoa desacordada, e pulou as perguntas." |
-| 0:45 | Tocar em **Enviar localização** | "Ao enviar, o usuário autoriza o compartilhamento: é a parte de LGPD." |
+| 0:45 | Tocar em **Enviar localização** (ou *Usar local de demonstração*, se o GPS falhar) | "Ao enviar, o usuário autoriza o compartilhamento: é a parte de LGPD." |
 | 1:00 | Mostrar a confirmação **"Chamado aberto: EMG-XXXXX"** + passo a passo | "Ele escolheu o hospital mais próximo e gerou um protocolo." |
 | 1:15 | Virar para o **painel do hospital**: chamado novo piscando, mapa, gravidade, motivos | "Do lado do hospital, o chamado chega com tudo que a equipe precisa." |
 | 1:45 | Clicar em **🚑 Equipe a caminho** | — |
-| 1:55 | Mostrar no celular: **"Equipe a caminho!"** | "E a família é avisada na hora." |
+| 1:55 | Voltar ao simulador: **"Equipe a caminho!"** | "E a família é avisada na hora." |
 | 2:10 | (Se houver tempo) Caso leve: **"cortei o dedo com faca"** → responder → cuidados em casa | "Nem todo caso vira chamado: aqui ele orienta e ensina os sinais de alerta." |
 | 3:00 | Fim | — |
 
-**Plano B (sem internet ou WhatsApp fora do ar):**
-1. Usar o **simulador** (`/simulador`) com o botão *"Usar local de demonstração"*, que não depende
-   do GPS.
-2. Se não houver internet: rodar localmente (`npm run dev`) no notebook.
-3. Último recurso: **vídeo gravado**. Há um vídeo de 2 min do fluxo principal no simulador em
+**Plano B (sem internet ou site fora do ar):**
+1. Rodar localmente (`npm run dev`) no notebook e usar `http://localhost:3000/simulador` com o
+   botão *"Usar local de demonstração"*, que não depende do GPS.
+2. Último recurso: **vídeo gravado**. Há um vídeo de 2 min do fluxo principal no simulador em
    [`docs/demo/emergencia-demo.mp4`](demo/emergencia-demo.mp4), regravável com `scripts/record-demo.js`.
-   Se possível, grave também a versão no WhatsApp real (tarefa F3.7).
 
 ## 4. Divisão de falas (sugestão para 4 integrantes)
 
@@ -87,7 +89,7 @@ projetado; celular com WhatsApp espelhado (ou o simulador `/simulador` em outra 
 |------------|--------|------------------------|
 | A | 1–3 | Abertura e dados (confere as fontes) |
 | B | 4–6 | Solução e gravidade |
-| C | 7 | Demo ao vivo (opera o celular e o painel) |
+| C | 7 | Demo ao vivo (opera o simulador e o painel) |
 | D | 8–12 | Tecnologia, impacto, próximos passos e perguntas |
 
 ## 5. Perguntas prováveis da banca
@@ -95,10 +97,11 @@ projetado; celular com WhatsApp espelhado (ou o simulador `/simulador` em outra 
 | Pergunta | Resposta sugerida |
 |----------|-------------------|
 | **Isso substitui o SAMU?** | Não. O bot sempre recomenda ligar 192/193 nos casos graves. Ele ganha tempo: orienta enquanto a ajuda não chega e já entrega ao hospital a localização e a gravidade. A integração oficial com a Central de Regulação do SAMU depende de convênio com o poder público e está no roadmap. |
-| **E se o bot errar a orientação?** | As orientações são regras fixas baseadas em materiais oficiais de primeiros socorros (Ministério da Saúde, Cruz Vermelha, diretrizes de RCP), não textos inventados por IA. Na dúvida o sistema classifica para cima, e há 132 testes automatizados. Antes de uso real, o conteúdo precisa ser validado por profissionais de saúde. |
+| **E se o bot errar a orientação?** | As orientações são regras fixas baseadas em materiais oficiais de primeiros socorros (Ministério da Saúde, Cruz Vermelha, diretrizes de RCP), não textos inventados por IA. Na dúvida o sistema classifica para cima, e há 169 testes automatizados. Antes de uso real, o conteúdo precisa ser validado por profissionais de saúde. |
 | **Onde está a "IA"?** | Em duas camadas. A triagem é um sistema especialista baseado em regras, uma forma clássica de IA, com entendimento de linguagem natural por palavras-chave (entende "meu pai caiu e não acorda"). Quando a pessoa escreve de um jeito que as regras não reconhecem ("ele tá todo mole, não fala nada"), um **modelo de decisão** (Perplexity Decider, via OpenRouter) classifica o relato e devolve probabilidades: há sinal de risco de vida? que tipo de acidente? As regras continuam valendo primeiro, e se a IA falhar ou demorar a conversa segue normalmente. Áudio fica para a próxima etapa. |
 | **E a LGPD?** | Consentimento explícito antes de pedir a localização, só os dados necessários (telefone, localização, respostas), sessões apagadas em 24 h e chamados em 30 dias, painel protegido por senha, webhook com assinatura. |
 | **Por que WhatsApp e não um app?** | O WhatsApp está em praticamente todos os celulares do Brasil. Ninguém baixa um app no meio de uma emergência. |
+| **Por que a demo é no simulador e não no WhatsApp?** | O bot está integrado à WhatsApp Cloud API da Meta: recebe as mensagens com assinatura verificada e envia as respostas. Mas a Meta bloqueia o envio para contas de empresas não verificadas, e a verificação exige CNPJ, que um projeto acadêmico não tem. O simulador usa o mesmo código de triagem, IA e chamados; com uma empresa verificada, o WhatsApp funciona sem mudar o código. |
 | **Como o hospital recebe?** | Por um painel web em tempo real, opcionalmente por WhatsApp, e por integração via webhook com o sistema do hospital. |
 | **E se não tiver GPS?** | A pessoa pode digitar o endereço, e o chamado vai assim mesmo para o hospital de referência. |
 | **Quanto custa?** | No protótipo, zero: Vercel, Upstash e o número de teste da Meta são gratuitos. Em produção, a Meta cobra por conversa iniciada pela empresa; respostas a quem chama o bot têm custo baixo ou nulo. |
@@ -116,19 +119,18 @@ projetado; celular com WhatsApp espelhado (ou o simulador `/simulador` em outra 
 | 4.x | _…_ | _…_ | _…_ | _…_ |
 
 Evidências disponíveis para citar:
-- **Produto funcionando:** URL da Vercel, simulador, painel, WhatsApp.
+- **Produto funcionando:** URL da Vercel, simulador e painel; integração com o WhatsApp pronta, aguardando a verificação da empresa pela Meta.
 - **Documentação:** `README.md`, `development_plan.md` (planejamento com fases, estimativas e
   checklist), `docs/` (deploy, API, arquitetura).
-- **Qualidade:** `npm test` (132 testes), build automático na Vercel.
+- **Qualidade:** `npm test` (169 testes), build automático na Vercel.
 - **Gestão do projeto:** histórico de commits no GitHub e tarefas marcadas no plano.
 
 ## 7. Checklist do dia
 
-- [ ] `/api/health` com tudo `true` e `store: redis`
-- [ ] Token do WhatsApp **permanente** (ou temporário gerado no mesmo dia)
-- [ ] Celular do "hospital" mandou "oi" para o bot hoje
+- [ ] `/api/health` com `store: redis`, `simulator: true`, `dashboard: token` e o modelo em `ai`
+- [ ] Simulador aberto e reiniciado (botão *Reiniciar*)
 - [ ] Painel `/hospital` aberto e logado; chamados de teste antigos finalizados
-- [ ] Celular carregado, espelhamento testado, modo "não perturbe" ligado
+- [ ] Se usar o celular: carregado, espelhamento testado, modo "não perturbe" ligado
 - [ ] Vídeo da demo (plano B) no notebook, offline
 - [ ] QR code do slide 12 testado
 - [ ] Ensaio cronometrado feito pelo menos 2 vezes
