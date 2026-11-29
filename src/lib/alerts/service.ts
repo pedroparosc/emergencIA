@@ -5,12 +5,14 @@ import { randomInt } from "node:crypto";
 import type {
   AlertStatus,
   EmergencyAlert,
+  GeoPoint,
   Hospital,
   HospitalWithDistance,
   OutgoingMessage,
   Session,
+  UserLocation,
 } from "@/lib/domain/types";
-import { directionsLink, formatDistance, isValidPoint } from "@/lib/geo/distance";
+import { directionsLink, formatDistance, isValidPoint, mapsLink } from "@/lib/geo/distance";
 import { defaultHospital, nearestHospitals } from "@/lib/geo/hospitals";
 import type { Store } from "@/lib/store";
 import type { Notifier } from "./notifier";
@@ -21,6 +23,16 @@ export interface AlertDeps {
   now: () => number;
   /** Base de hospitais (injetável para testes). */
   hospitals?: Hospital[];
+  /**
+   * Endereço digitado → coordenadas (ver lib/geo/geocode.ts). Sem ele, chamados com endereço
+   * por texto vão para o hospital de referência.
+   */
+  geocode?: (address: string) => Promise<GeoPoint | undefined>;
+  /**
+   * Chamado antes de abrir cada chamado. Retornar `false` impede a abertura (usado para limitar
+   * quantos chamados o simulador público pode abrir).
+   */
+  allowDispatch?: () => Promise<boolean>;
 }
 
 /** Alfabeto sem caracteres ambíguos (0/O, 1/I/L) para ditar o protocolo por telefone. */
@@ -33,11 +45,30 @@ export function generateProtocol(): string {
   return `EMG-${code}`;
 }
 
-/** Escolhe o hospital: o mais próximo com PS, ou o de referência quando não há GPS. */
-function chooseHospital(session: Session, hospitals?: Hospital[]): HospitalWithDistance {
-  const loc = session.location;
-  if (loc && isValidPoint(loc)) {
-    const [nearest] = nearestHospitals(loc, 1, hospitals);
+/**
+ * Um endereço geocodificado a mais que isso do hospital mais próximo provavelmente foi achado na
+ * cidade errada (ex.: "Rua das Flores, 10" existe em centenas de cidades). Nesse caso preferimos
+ * o hospital de referência a mandar a equipe para longe.
+ */
+export const MAX_GEOCODED_DISTANCE_KM = 50;
+
+/**
+ * Define a localização usada no chamado. Se só temos o endereço digitado, tenta convertê-lo em
+ * coordenadas (geocodificação) para achar o hospital mais próximo de verdade.
+ */
+async function resolveLocation(location: UserLocation, deps: AlertDeps): Promise<UserLocation> {
+  if (isValidPoint(location) || !location.address || !deps.geocode) return location;
+  const point = await deps.geocode(location.address);
+  if (!point) return { ...location, geocoded: false };
+  const [nearest] = nearestHospitals(point, 1, deps.hospitals);
+  if (!nearest || nearest.distanceKm > MAX_GEOCODED_DISTANCE_KM) return { ...location, geocoded: false };
+  return { ...location, lat: point.lat, lng: point.lng, geocoded: true };
+}
+
+/** Escolhe o hospital: o mais próximo com PS, ou o de referência quando não há coordenadas. */
+function chooseHospital(location: UserLocation, hospitals?: Hospital[]): HospitalWithDistance {
+  if (isValidPoint(location)) {
+    const [nearest] = nearestHospitals(location, 1, hospitals);
     if (nearest) return nearest;
   }
   return defaultHospital(hospitals);
@@ -52,8 +83,9 @@ export async function dispatchAlert(
   deps: AlertDeps,
 ): Promise<{ alert: EmergencyAlert; messages: OutgoingMessage[] }> {
   if (!session.location) throw new Error("dispatchAlert chamado sem localização na sessão");
+  const location = await resolveLocation(session.location, deps);
+  const hospital = chooseHospital(location, deps.hospitals);
   const now = deps.now();
-  const hospital = chooseHospital(session, deps.hospitals);
 
   const alert: EmergencyAlert = {
     id: generateProtocol(),
@@ -64,7 +96,7 @@ export async function dispatchAlert(
     context: session.context,
     incidentType: session.incidentType,
     reasons: session.reasons,
-    location: session.location,
+    location,
     hospital,
     channel: session.channel,
     contact: session.userId,
@@ -77,9 +109,12 @@ export async function dispatchAlert(
 
   const distance = Number.isFinite(hospital.distanceKm) ? ` — a ${formatDistance(hospital.distanceKm)} de você` : "";
   const locationNote =
-    session.location.source === "texto"
-      ? "\n_Recebemos só o endereço digitado; se conseguir, envie também o 📍 pelo WhatsApp._"
-      : "";
+    location.source !== "texto"
+      ? ""
+      : location.geocoded
+        ? "\n_Localizei seu endereço no mapa de forma *aproximada*. Se conseguir, envie também o 📍 pelo WhatsApp._"
+        : "\n⚠️ _Não consegui localizar o endereço no mapa, então acionei o hospital de referência com o endereço digitado. " +
+          "*Envie o 📍 pelo WhatsApp* para indicarmos o hospital mais próximo._";
   return {
     alert,
     messages: [
@@ -118,6 +153,36 @@ export async function addAlertNote(alertId: string, note: string, deps: AlertDep
   if (!alert) return null;
   const now = deps.now();
   const updated: EmergencyAlert = { ...alert, updatedAt: now, notes: [...alert.notes, { at: now, text: note }] };
+  await deps.store.saveAlert(updated);
+  await deps.notifier.notifyHospital(updated, note);
+  return updated;
+}
+
+/**
+ * Localização GPS que chegou DEPOIS de o chamado ser aberto (ex.: o usuário tinha só digitado o
+ * endereço). Atualiza o chamado e avisa o hospital; se outro PS estiver mais perto, a nota diz
+ * qual é, para a central redirecionar se for o caso.
+ */
+export async function updateAlertLocation(
+  alertId: string,
+  location: UserLocation,
+  deps: AlertDeps,
+): Promise<EmergencyAlert | null> {
+  const alert = await deps.store.getAlert(alertId);
+  if (!alert || !isValidPoint(location)) return alert;
+  const now = deps.now();
+  const [nearest] = nearestHospitals(location, 1, deps.hospitals);
+  const suggestion =
+    nearest && nearest.id !== alert.hospital.id
+      ? ` Pronto-socorro mais próximo dessa localização: ${nearest.name} (${formatDistance(nearest.distanceKm)}).`
+      : "";
+  const note = `📍 Localização GPS recebida: ${mapsLink(location)}.${suggestion}`;
+  const updated: EmergencyAlert = {
+    ...alert,
+    location,
+    updatedAt: now,
+    notes: [...alert.notes, { at: now, text: note }],
+  };
   await deps.store.saveAlert(updated);
   await deps.notifier.notifyHospital(updated, note);
   return updated;

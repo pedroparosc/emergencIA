@@ -74,6 +74,8 @@ npm run build
 4. A Vercel detecta **Next.js** sozinha. Não altere *Build Command* nem *Output Directory*.
 5. Em **Environment Variables**, por enquanto adicione só:
    - `DASHBOARD_TOKEN` = uma senha forte (gere com `openssl rand -hex 16` ou um gerador de senhas).
+     **Sem ela o painel fica bloqueado** (503): em produção o app não abre nada por padrão.
+   - `ENABLE_SIMULATOR` = `true`, se quiser o simulador publicado (em produção ele vem desligado).
 6. Clique em **Deploy** e aguarde cerca de 1 minuto.
 7. Abra a URL gerada (ex.: `https://emergencia-xxxx.vercel.app`) e teste:
    - `/api/health` deve responder `"status":"ok"`;
@@ -109,14 +111,21 @@ um novo deploy** (*Deployments → ⋯ → Redeploy*).
 | `WHATSAPP_ACCESS_TOKEN` | Para o WhatsApp | Meta → WhatsApp → *API Setup* (passo 6) |
 | `WHATSAPP_PHONE_NUMBER_ID` | Para o WhatsApp | Meta → WhatsApp → *API Setup* → *Phone number ID* |
 | `WHATSAPP_VERIFY_TOKEN` | Para o WhatsApp | Texto que **você inventa**; o mesmo vai na tela do webhook da Meta |
-| `WHATSAPP_APP_SECRET` | **Recomendada** | Meta → *App settings → Basic → App secret* |
+| `WHATSAPP_APP_SECRET` | **Sim para o WhatsApp** | Meta → *App settings → Basic → App secret*. Sem ela, em produção o webhook recusa as mensagens (503) |
 | `WHATSAPP_API_VERSION` | Não | Padrão `v23.0` (use a versão mostrada no painel da Meta) |
 | `NEXT_PUBLIC_WHATSAPP_NUMBER` | Não | Número do bot com DDI, só dígitos (ex.: `15551234567`), usado no botão "Falar no WhatsApp" |
 | `HOSPITAL_NOTIFY_WHATSAPP` | Não | Celular que faz o papel do hospital na demonstração (ex.: `5511987654321`) |
 | `HOSPITAL_WEBHOOK_URL` | Não | URL que recebe um POST JSON a cada chamado |
-| `ENABLE_SIMULATOR` | Não | `false` desliga o simulador |
+| `ENABLE_SIMULATOR` | Para o simulador | Em produção o simulador vem **desligado**; `true` liga |
+| `SIMULATOR_MAX_*` | Não | Limites por IP do simulador: mensagens/min (20), polling/min (60), chamados/hora (3) |
+| `GEOCODING`, `GEOCODING_*` | Não | Endereço digitado → hospital mais próximo (Nominatim). `GEOCODING=off` desliga |
+| `ALLOW_INSECURE_DEFAULTS` | **Não use** | `true` desliga o bloqueio por padrão em produção. Só para testes locais |
 | `OPENROUTER_API_KEY` | Não (recomendada) | Chave da [OpenRouter](https://openrouter.ai/keys) para a IA da triagem. Sem ela, só as regras por palavras-chave |
 | `OPENROUTER_MODEL` | Não | Padrão `perplexity/pplx-decider-v1.3:free` (modelo de decisão gratuito) |
+
+> 🔒 **Bloqueio por padrão em produção:** se `DASHBOARD_TOKEN` ou `WHATSAPP_APP_SECRET` faltarem,
+> o recurso correspondente fica **bloqueado** (503) em vez de aberto. O `/api/health` mostra o
+> estado em `dashboard` (`token`, `bloqueado` ou `aberto`) e `failClosed`.
 
 Todas estão documentadas também em [`.env.example`](../.env.example). **Nunca** faça commit de
 valores reais.
@@ -163,6 +172,17 @@ Deve responder `123`.
 
 ### 6.4 Primeiro teste
 
+> **Publique o app antes de testar no celular.** Em modo de desenvolvimento a Meta só entrega ao
+> webhook os testes enviados pelo painel (*Webhook fields → messages → Test*), nunca mensagens
+> reais, nem as dos administradores. Para receber mensagens, mude o app para **Ao vivo**
+> (chave no topo do painel). A Meta pede uma URL de política de privacidade: use
+> `https://SEU-PROJETO.vercel.app/privacidade`. Publicar não exige verificação da empresa nem
+> análise do app para o número de teste.
+>
+> Se o portfólio empresarial recém-criado não aparecer na criação do app, crie o app no modo
+> clássico (**Outro → Empresa**) e crie o portfólio em **Configurações do app → Básico →
+> Portfólio empresarial**: assim ele nasce ligado ao app.
+
 1. De um celular cadastrado, mande **"oi"** para o número de teste.
 2. O bot responde com os botões *Trânsito / Em casa*.
 3. Teste um caso grave: *"meu pai caiu da escada e não acorda"* → toque em **Enviar
@@ -200,6 +220,9 @@ Abra `https://SEU-PROJETO.vercel.app/api/health` e confira:
   "webhookVerifyToken": true,
   "webhookSignature": true,
   "dashboardProtected": true,
+  "dashboard": "token",
+  "failClosed": true,
+  "geocoding": true,
   "simulator": true,
   "ai": "perplexity/pplx-decider-v1.3:free"
 }
@@ -209,7 +232,8 @@ Abra `https://SEU-PROJETO.vercel.app/api/health` e confira:
 
 - [ ] `store` = `redis`
 - [ ] `whatsapp`, `webhookVerifyToken` e `webhookSignature` = `true`
-- [ ] `dashboardProtected` = `true`
+- [ ] `dashboardProtected` = `true` e `dashboard` = `token` (se aparecer `bloqueado`, falta o `DASHBOARD_TOKEN`)
+- [ ] `simulator` = `true` só se `ENABLE_SIMULATOR=true` for intencional
 - [ ] Webhook "Verificado" na Meta e campo `messages` assinado
 - [ ] Conversa completa no WhatsApp com chamado aparecendo no painel
 - [ ] Botão "Equipe a caminho" no painel → mensagem chega no WhatsApp do usuário

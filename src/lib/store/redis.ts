@@ -7,6 +7,7 @@
  *   alerts:index        lista de ids de chamados, mais recente primeiro (até 500)
  *   msg:<id>            marcador de mensagem processada (TTL 24 h) — deduplicação
  *   outbox:<sessionId>  lista de mensagens pendentes do simulador (TTL 1 h)
+ *   rl:<chave>:<janela> contador de rate limit (TTL = duração da janela)
  *
  * O cliente @upstash/redis fala HTTP/REST, ideal para funções serverless (sem conexões TCP
  * persistentes) e serializa/deserializa JSON automaticamente.
@@ -79,6 +80,16 @@ export class RedisStore implements Store {
     tx.rpush(key, ...messages);
     tx.expire(key, OUTBOX_TTL_SECONDS);
     await tx.exec();
+  }
+
+  async incrementCounter(key: string, windowSeconds: number): Promise<number> {
+    const window = Math.floor(Date.now() / 1000 / windowSeconds);
+    const redisKey = `rl:${key}:${window}`;
+    const tx = this.redis.multi();
+    tx.incr(redisKey);
+    tx.expire(redisKey, windowSeconds);
+    const [count] = (await tx.exec()) as [number, number];
+    return count;
   }
 
   async drainOutbox(sessionId: string): Promise<OutgoingMessage[]> {

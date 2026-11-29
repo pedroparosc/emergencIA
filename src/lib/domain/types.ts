@@ -85,6 +85,11 @@ export interface UserLocation extends Partial<GeoPoint> {
   address?: string;
   /** "gps" quando há coordenadas; "texto" quando só temos o endereço digitado. */
   source: "gps" | "texto";
+  /**
+   * Só para source = "texto": `true` se o endereço foi convertido em coordenadas (aproximadas)
+   * pela geocodificação; `false` se a busca falhou e o chamado foi ao hospital de referência.
+   */
+  geocoded?: boolean;
 }
 
 export interface Hospital extends GeoPoint {
@@ -203,7 +208,9 @@ export type Effect =
   /** Responder com os hospitais mais próximos (sem abrir chamado). */
   | { type: "SUGGEST_HOSPITALS" }
   /** Acrescentar uma observação a um chamado já aberto (ex.: "paciente piorou"). */
-  | { type: "ADD_ALERT_NOTE"; note: string };
+  | { type: "ADD_ALERT_NOTE"; note: string }
+  /** Enviar ao chamado já aberto a localização GPS que chegou depois (session.location). */
+  | { type: "UPDATE_ALERT_LOCATION" };
 
 /* -------------------------------------------------------------------------- */
 /* Chamado (alerta enviado ao hospital)                                       */

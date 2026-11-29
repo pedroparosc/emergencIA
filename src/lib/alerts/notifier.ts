@@ -25,12 +25,14 @@ export interface Notifier {
 /** Texto do chamado para o hospital (WhatsApp). */
 export function hospitalAlertText(alert: EmergencyAlert, update?: string): string {
   const where = isValidPoint(alert.location)
-    ? `📍 ${mapsLink(alert.location)}${alert.location.address ? `\n${alert.location.address}` : ""}`
-    : `📍 Endereço informado: ${alert.location.address ?? "não informado"}`;
+    ? `📍 ${mapsLink(alert.location)}${alert.location.geocoded ? " (APROXIMADA, calculada pelo endereço digitado)" : ""}` +
+      `${alert.location.address ? `\n${alert.location.address}` : ""}`
+    : `📍 Sem GPS e endereço não localizado no mapa. Endereço informado: ${alert.location.address ?? "não informado"}`;
   const type = alert.incidentType ? PROTOCOLS[alert.incidentType].label : "Não identificado";
+  const simulated = alert.channel === "simulator" ? "🧪 *SIMULAÇÃO — não é uma emergência real*\n" : "";
   const header = update
-    ? `🔔 *ATUALIZAÇÃO — chamado ${alert.id}*\n${update}\n`
-    : `🚨 *NOVO CHAMADO emergencIA — ${alert.id}*\n`;
+    ? `${simulated}🔔 *ATUALIZAÇÃO — chamado ${alert.id}*\n${update}\n`
+    : `${simulated}🚨 *NOVO CHAMADO emergencIA — ${alert.id}*\n`;
   return (
     `${header}\n` +
     `Gravidade: *${SEVERITY_LABEL[alert.severity]}*\n` +
@@ -58,7 +60,13 @@ export class DefaultNotifier implements Notifier {
         fetch(webhook, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ event: update ? "alert.updated" : "alert.created", update, alert }),
+          body: JSON.stringify({
+            event: update ? "alert.updated" : "alert.created",
+            // Chamados do simulador web: o sistema do hospital deve tratá-los como teste.
+            simulated: alert.channel === "simulator",
+            update,
+            alert,
+          }),
           signal: AbortSignal.timeout(5000),
         }).catch((error) => console.error("[notifier] Falha no webhook do hospital:", error)),
       );

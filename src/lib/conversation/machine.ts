@@ -555,6 +555,16 @@ function onAwaitingLocation(session: Session, now: number, input: IncomingMessag
 }
 
 function onFollowUp(session: Session, now: number, input: IncomingMessage, hints?: NluHints): MachineResult {
+  // 📍 enviado depois de um chamado aberto só com o endereço digitado: atualiza o chamado.
+  if (input.kind === "location" && session.alertId) {
+    return {
+      session: touch(session, now, {
+        location: { lat: input.lat, lng: input.lng, name: input.name, address: input.address, source: "gps" },
+      }),
+      replies: [followUpButtons(`📍 Localização recebida e enviada ao hospital do chamado *${session.alertId}*.`)],
+      effects: [{ type: "UPDATE_ALERT_LOCATION" }],
+    };
+  }
   if (input.kind === "text") {
     // Usuário descreve um NOVO acidente: começa outra triagem.
     const type = detectIncidentType(input.text) ?? hints?.type;

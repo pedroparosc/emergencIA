@@ -5,6 +5,8 @@
 import {
   aiConfig,
   dashboardToken,
+  failClosed,
+  geocodingConfig,
   simulatorEnabled,
   whatsappAppSecret,
   whatsappConfig,
@@ -23,6 +25,10 @@ export async function GET(): Promise<Response> {
     webhookVerifyToken: Boolean(whatsappVerifyToken()),
     webhookSignature: Boolean(whatsappAppSecret()),
     dashboardProtected: Boolean(dashboardToken()),
+    // "token" = protegido; "bloqueado" = sem token em produção (fail-closed); "aberto" = só em dev.
+    dashboard: dashboardToken() ? "token" : failClosed() ? "bloqueado" : "aberto",
+    failClosed: failClosed(),
+    geocoding: Boolean(geocodingConfig()),
     simulator: simulatorEnabled(),
     // IA da triagem: o nome do modelo, ou false se OPENROUTER_API_KEY não estiver definida.
     ai: aiConfig()?.model ?? false,

@@ -36,6 +36,33 @@ describe("detectCriticalSign", () => {
       expect(detectCriticalSign(text)).toBeUndefined();
     },
   );
+
+  describe("negação", () => {
+    it.each([
+      "ele não desmaiou",
+      "ela não está desmaiada",
+      "não tá sangrando muito",
+      "ele nunca convulsionou",
+      "não teve convulsão, só bateu a cabeça",
+      "ñ desmaiou",
+      "ele não ficou inconsciente",
+    ])("ignora sinal negado: '%s'", (text) => {
+      expect(detectCriticalSign(text)).toBeUndefined();
+    });
+
+    it.each([
+      ["ele não desmaiou mas não respira", "RCP"],
+      ["não desmaiou, mas agora desmaiou", "INCONSCIENTE"],
+      ["não sei se ele desmaiou", "INCONSCIENTE"],
+      ["não ele desmaiou", "INCONSCIENTE"],
+      ["não, não respira", "RCP"],
+      ["nao nao respira", "RCP"],
+      ["ele não para de sangrar", "HEMORRAGIA"],
+      ["não caiu, ele desmaiou do nada", "INCONSCIENTE"],
+    ])("mantém sinal afirmado: '%s' → %s", (text, kind) => {
+      expect(detectCriticalSign(text)?.kind).toBe(kind);
+    });
+  });
 });
 
 describe("detectIncidentType / detectContext", () => {

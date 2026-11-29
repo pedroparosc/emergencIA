@@ -11,7 +11,13 @@
  * exatamente o mesmo comportamento.
  */
 import type { TextInterpreter } from "@/lib/ai/decider";
-import { addAlertNote, dispatchAlert, suggestHospitalsMessage, type AlertDeps } from "@/lib/alerts/service";
+import {
+  addAlertNote,
+  dispatchAlert,
+  suggestHospitalsMessage,
+  updateAlertLocation,
+  type AlertDeps,
+} from "@/lib/alerts/service";
 import type { Channel, IncomingMessage, OutgoingMessage, Session } from "@/lib/domain/types";
 import { detectCommand, detectCriticalSign, normalize, type NluHints } from "@/lib/triage/nlu";
 import { EMERGENCY_NUMBERS } from "@/lib/triage/protocols";
@@ -63,6 +69,14 @@ const DISPATCH_FAILURE: OutgoingMessage = {
     `*LIGUE 192 AGORA.*\n\n${EMERGENCY_NUMBERS}`,
 };
 
+/** Mensagem quando o simulador atingiu o limite de chamados. */
+const SIMULATOR_LIMIT: OutgoingMessage = {
+  kind: "text",
+  text:
+    "🧪 *Limite de chamados de simulação atingido.* Nenhum hospital foi acionado agora; tente de novo mais tarde.\n\n" +
+    `Se esta for uma emergência REAL, *ligue 192 (SAMU)*.\n\n${EMERGENCY_NUMBERS}`,
+};
+
 export async function handleIncoming(params: HandleParams, deps: OrchestratorDeps): Promise<HandleResult> {
   const now = deps.now();
   const id = `${params.channel}:${params.userId}`;
@@ -91,8 +105,13 @@ export async function handleIncoming(params: HandleParams, deps: OrchestratorDep
     try {
       switch (effect.type) {
         case "DISPATCH_ALERT": {
+          if (deps.allowDispatch && !(await deps.allowDispatch())) {
+            inserts.push({ at: effect.insertAt ?? 0, messages: [SIMULATOR_LIMIT] });
+            break;
+          }
           const { alert, messages } = await dispatchAlert(current, deps);
-          current = { ...current, alertId: alert.id };
+          // O endereço digitado pode ter sido convertido em coordenadas: guarda na sessão.
+          current = { ...current, alertId: alert.id, location: alert.location };
           inserts.push({ at: effect.insertAt ?? 0, messages });
           break;
         }
@@ -101,6 +120,9 @@ export async function handleIncoming(params: HandleParams, deps: OrchestratorDep
           break;
         case "ADD_ALERT_NOTE":
           if (current.alertId) await addAlertNote(current.alertId, effect.note, deps);
+          break;
+        case "UPDATE_ALERT_LOCATION":
+          if (current.alertId && current.location) await updateAlertLocation(current.alertId, current.location, deps);
           break;
       }
     } catch (error) {
