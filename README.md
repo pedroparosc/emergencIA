@@ -402,7 +402,7 @@ com regras explicáveis e o hospital informado antes da chegada.
 
 | Integrante | RA | Papel principal | GitHub |
 |---|---|---|---|
-| _preencher_ | _preencher_ | _preencher_ | [@pedroparosc](https://github.com/pedroparosc) |
+| _Pedro Paro de Souza Campos_ | _2026109647_ | _Desenvolvimento, testes e integração_ | [@pedroparosc](https://github.com/pedroparosc) |
 | _preencher_ | _preencher_ | _preencher_ | |
 | _preencher_ | _preencher_ | _preencher_ | |
 | _preencher_ | _preencher_ | _preencher_ | |
