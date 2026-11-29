@@ -21,11 +21,11 @@ conferir.
 | F0 Fundação | 5/5 | ✅ |
 | F1 Núcleo de triagem e conversa | 6/6 | ✅ |
 | F2 Geo, persistência e chamados | 8/8 | ✅ |
-| F3 Integração WhatsApp | 5/7 | 🟡 webhook e assinatura validados; falta publicar o app na Meta e testar no celular |
+| F3 Integração WhatsApp | 6/7 | 🟡 integração pronta: recebe e envia; a Meta restringiu a conta até a verificação da empresa (CNPJ). Demonstração pelo simulador |
 | F4 Web mobile (PWA) | 7/7 | ✅ |
 | F5 Deploy e documentação | 6/6 | ✅ no ar na Vercel com Redis, WhatsApp configurado e webhook verificado |
 | F6 Apresentação | 3/6 | 🟡 depende do texto do edital (itens 2 e 4) |
-| **MVP** | **38/45** | Testes automatizados: **132 passando** · evolução F7.1 (IA da triagem) concluída |
+| **MVP** | **41/45** | Testes automatizados: **169 passando** · evoluções F7.1 (IA da triagem) e F7.2 (geocodificação) concluídas |
 
 ---
 
@@ -238,8 +238,8 @@ A documentação de cada interface fica em [docs/API.md](docs/API.md) e
 | [x] | F3.3 | Validação da assinatura `X-Hub-Signature-256` (HMAC-SHA256, comparação em tempo constante) | `tests/whatsapp.test.ts` |
 | [x] | F3.4 | `GET /api/whatsapp/webhook` (handshake `hub.verify_token`) | curl local: challenge devolvido; token errado → 403 |
 | [x] | F3.5 | `POST /api/whatsapp/webhook` com deduplicação por `message.id` | curl local: assinatura inválida → 401; reenvio → `processed: 0` |
-| [ ] | F3.6 | Cliente de envio com tratamento de erro e log | Código pronto e testado localmente (sem credenciais); confirmar no celular junto com F3.7 |
-| [ ] | F3.7 | Teste de ponta a ponta com o número de teste da Meta | Conversa completa gravada em vídeo para a apresentação |
+| [x] | F3.6 | Cliente de envio com tratamento de erro e log | Envio aceito pela Graph API em produção (29/11/2026); erros de envio e falhas de entrega (status `failed`) registrados no log com o telefone mascarado |
+| [ ] | F3.7 | Teste de ponta a ponta com o número de teste da Meta | ⛔ Bloqueada pela Meta: a conta do WhatsApp foi restringida até a **verificação da empresa** (exige CNPJ). Erros vistos: 130497 (mensagens para o Brasil) e 131031 (conta bloqueada). A demonstração usa o simulador, que roda o mesmo código |
 
 ### Fase 4 — Aplicação web mobile (PWA)
 
@@ -284,7 +284,7 @@ A documentação de cada interface fica em [docs/API.md](docs/API.md) e
 | ✔ | ID | Tarefa |
 |---|----|--------|
 | [x] | F7.1 | 🔶 IA para interpretar texto livre, com as regras como rede de segurança: modelo de decisão `perplexity/pplx-decider-v1.3:free` via OpenRouter Decisions API (`src/lib/ai/decider.ts`, `tests/ai.test.ts`). Áudio transcrito fica para depois |
-| [ ] | F7.2 | 🔶 Geocodificação de endereço digitado (quando o usuário não consegue enviar o 📍) |
+| [x] | F7.2 | 🔶 Geocodificação de endereço digitado (quando o usuário não consegue enviar o 📍): Nominatim/OpenStreetMap (`src/lib/geo/geocode.ts`) |
 | [ ] | F7.3 | 🔶 Base de hospitais oficial (CNES/DataSUS) e filtro por especialidade (queimados, trauma, pediatria) |
 | [ ] | F7.4 | 🔶 Login por hospital (cada hospital vê só os seus chamados) |
 | [ ] | F7.5 | 🔶 Integração com a Central de Regulação do SAMU 192 (exige convênio com o poder público) |
@@ -303,7 +303,7 @@ semana. "h" são horas de trabalho somadas.
 | F0 — Fundação | 4 h | 2 dias | ✅ concluída |
 | F1 — Núcleo de triagem e conversa | 14 h | 1 semana | ✅ concluída |
 | F2 — Geo, persistência e chamados | 10 h | 1 semana | ✅ concluída |
-| F3 — Integração WhatsApp | 10 h | 1 semana | 🟡 código pronto; falta o teste E2E com a conta Meta (F3.6, F3.7) |
+| F3 — Integração WhatsApp | 10 h | 1 semana | 🟡 integração pronta; F3.7 bloqueada pela verificação da empresa na Meta |
 | F4 — Web mobile (PWA) | 12 h | 1 semana | ✅ concluída |
 | F5 — Deploy e documentação | 6 h | 2 a 3 dias | ✅ no ar na Vercel com Redis e WhatsApp configurado |
 | F6 — Apresentação | 8 h | 1 semana | 🟡 roteiro pronto; falta o texto do edital e os slides (F6.4 a F6.6) |

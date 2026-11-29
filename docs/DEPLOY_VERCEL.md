@@ -199,6 +199,29 @@ O token temporário expira em 24 h, e a demo pode quebrar no dia. Para gerar um 
    `whatsapp_business_management` → validade **Nunca**.
 4. Substitua `WHATSAPP_ACCESS_TOKEN` na Vercel e faça Redeploy.
 
+> 💡 Entre no Business Suite com a **mesma conta do Facebook** usada no developers.facebook.com.
+> Conectado pelo Instagram, o portfólio criado pelo app não aparece.
+>
+> **Alternativa sem usuário do sistema (~60 dias):** troque o token temporário por um de longa
+> duração em `GET /oauth/access_token?grant_type=fb_exchange_token&client_id=<APP_ID>&client_secret=<APP_SECRET>&fb_exchange_token=<TOKEN_TEMPORARIO>`.
+> O token atual da produção foi gerado assim e vale até **28/01/2027**.
+
+### 6.5.1 Situação atual: conta restrita pela Meta (29/11/2026)
+
+A integração funciona até o envio: o webhook recebe as mensagens e a Graph API aceita as
+respostas. Mas a Meta **não entrega** as mensagens, e o log mostra `[whatsapp] Mensagem não entregue`:
+
+| Código | Significado | O que resolve |
+|--------|-------------|---------------|
+| `130497` | Empresa nova de fora do Brasil não pode enviar para números brasileiros | Número +55 no portfólio, empresa verificada |
+| `131031` | Conta comercial bloqueada (*Business Account locked*) | Verificação da empresa |
+
+Na Página Inicial do Suporte para Empresas, a conta aparece como **restrita de forma permanente
+até a verificação da empresa**, que exige dados de uma empresa formal (CNPJ). Por isso a
+apresentação usa o **simulador** (`ENABLE_SIMULATOR=true`) e o botão "Falar no WhatsApp" foi
+escondido (sem `NEXT_PUBLIC_WHATSAPP_NUMBER`). Com uma empresa verificada, basta verificar o
+portfólio, registrar o número e devolver essa variável: o código não muda.
+
 ### 6.6 Regra das 24 horas (importante na demo)
 
 A Meta só permite mensagens livres para quem **falou com o bot nas últimas 24 h**. Fora dessa

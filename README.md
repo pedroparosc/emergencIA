@@ -39,11 +39,11 @@
 | F0 Fundação | 5/5 | ✅ |
 | F1 Núcleo de triagem e conversa | 6/6 | ✅ |
 | F2 Geolocalização, persistência e chamados | 8/8 | ✅ |
-| F3 Integração WhatsApp | 5/7 | 🟡 Código pronto; falta o teste de ponta a ponta com a conta Meta da equipe |
+| F3 Integração WhatsApp | 6/7 | 🟡 Integração pronta (recebe e envia); a Meta restringiu a conta até a verificação da empresa (CNPJ), então a demonstração usa o simulador |
 | F4 Web mobile (PWA) | 7/7 | ✅ |
-| **F5 Deploy e documentação** | 4/6 | 🟡 **No ar na Vercel com Upstash Redis**; faltam as variáveis e o webhook do WhatsApp |
+| **F5 Deploy e documentação** | 6/6 | ✅ **No ar na Vercel com Upstash Redis**, webhook do WhatsApp verificado |
 | F6 Apresentação | 3/6 | 🟡 Roteiro pronto; faltam o texto do edital e os slides |
-| **MVP** | **38/45** | **132 testes automatizados passando** |
+| **MVP** | **41/45** | **169 testes automatizados passando** |
 | 🔶 Evolução F7.1 | 1/1 | ✅ **IA da triagem** (Perplexity Decider via OpenRouter) interpretando texto livre |
 
 Checklist completo, com o critério de pronto de cada tarefa, em
@@ -78,7 +78,7 @@ corte, engasgo, choque elétrico, intoxicação, afogamento e outros.
 
 | Página | Para quê |
 |--------|----------|
-| [`/`](https://emergenc-ia-gules.vercel.app) | Página inicial: botões "Testar no simulador", "Ligar 192" e "Falar no WhatsApp" (este aparece quando `NEXT_PUBLIC_WHATSAPP_NUMBER` está definido) |
+| [`/`](https://emergenc-ia-gules.vercel.app) | Página inicial: botões "Testar no simulador", "Ligar 192" e "Falar no WhatsApp" (este só aparece quando `NEXT_PUBLIC_WHATSAPP_NUMBER` está definido; hoje está desligado em produção) |
 | [`/simulador`](https://emergenc-ia-gules.vercel.app/simulador) | Conversa idêntica à do WhatsApp, no navegador (para testar sem a conta da Meta) |
 | [`/hospital`](https://emergenc-ia-gules.vercel.app/hospital) | Painel de chamados do hospital, protegido por senha |
 | [`/api/health`](https://emergenc-ia-gules.vercel.app/api/health) | Diagnóstico da configuração (sem expor segredos) |
@@ -117,7 +117,7 @@ corte, engasgo, choque elétrico, intoxicação, afogamento e outros.
 | Item | No protótipo | Evolução prevista |
 |---|---|---|
 | Base de hospitais | 10 hospitais com pronto-socorro em São Paulo, coordenadas aproximadas ([`src/data/hospitals.ts`](src/data/hospitals.ts)) | Base oficial do CNES/DataSUS e filtro por especialidade (queimados, trauma, pediatria) |
-| WhatsApp | Código pronto e testado; conta Meta da equipe ainda não ligada | Número de teste da Meta → verificação do negócio para uso real |
+| WhatsApp | Integração pronta e ligada à conta Meta; envio bloqueado pela Meta até a verificação da empresa (CNPJ). Demonstração pelo simulador | Número de teste da Meta → verificação do negócio para uso real |
 | Entendimento de texto | Palavras-chave e regras + IA de decisão (`perplexity/pplx-decider-v1.3:free`, plano gratuito da OpenRouter) para o texto que as regras não reconhecem | Áudio transcrito; avaliar um plano pago com limite de uso garantido para uso real |
 | Conteúdo de primeiros socorros | Baseado em materiais públicos (Ministério da Saúde/SAMU, Cruz Vermelha, diretrizes de RCP da AHA) | **Revisão por profissional de saúde antes de qualquer uso real** |
 | "Chamado ao hospital" | Painel para hospitais parceiros, com aviso opcional por WhatsApp ou webhook | Integração com a Central de Regulação do SAMU 192, que exige convênio com o poder público |
@@ -134,7 +134,7 @@ corte, engasgo, choque elétrico, intoxicação, afogamento e outros.
 | [docs/API.md](docs/API.md) | Referência de todas as rotas de API | ✅ |
 | [docs/ARQUITETURA.md](docs/ARQUITETURA.md) | Guia do código, decisões técnicas e como estender | ✅ |
 | [docs/APRESENTACAO.md](docs/APRESENTACAO.md) | Roteiro da apresentação, demo ao vivo com plano B e perguntas da banca | 📝 Falta alinhar aos itens 2 e 4 do edital |
-| [docs/demo/emergencia-demo.mp4](docs/demo/emergencia-demo.mp4) | Vídeo de demonstração (2 min): caso grave com chamado ao hospital e caso leve | ✅ No simulador; falta a versão no WhatsApp real |
+| [docs/demo/emergencia-demo.mp4](docs/demo/emergencia-demo.mp4) | Vídeo de demonstração (2 min): caso grave com chamado ao hospital e caso leve | ✅ No simulador |
 | [.env.example](.env.example) | Todas as variáveis de ambiente, comentadas | ✅ |
 
 ---
@@ -156,7 +156,7 @@ sem senha e armazenamento em memória (que apaga ao reiniciar).
 | Comando | O que faz |
 |---------|-----------|
 | `npm run dev` | Servidor de desenvolvimento |
-| `npm test` | Testes automatizados (Vitest, 132 testes) |
+| `npm test` | Testes automatizados (Vitest, 169 testes) |
 | `npm run lint` | Checagem de tipos (TypeScript) |
 | `npm run build` | Build de produção |
 
@@ -324,8 +324,8 @@ Diagramas completos (fluxo, sequência e estados da conversa) em
 
 ### Qualidade
 
-- **132 testes automatizados** em 7 suítes: NLU, triagem, máquina de estados, geolocalização,
-  WhatsApp (parser, payloads e assinatura), orquestrador e IA da triagem (sem chamar a rede).
+- **169 testes automatizados** em 8 suítes: NLU, triagem, máquina de estados, geolocalização,
+  WhatsApp (parser, payloads e assinatura), orquestrador, segurança e IA da triagem (sem chamar a rede).
 - Um teste varre **todas as mensagens geradas** e confere os limites do WhatsApp (3 botões,
   títulos de até 20/24 caracteres, corpo de até 1.024).
 - Checagem de tipos (`tsc`) e build automático na Vercel a cada push.
@@ -453,13 +453,13 @@ emergencIA/
 
 ### Próximos passos
 
-- [x] Núcleo de triagem e conversa, com 132 testes
+- [x] Núcleo de triagem e conversa, com 169 testes
 - [x] IA da triagem para texto livre (Perplexity Decider via OpenRouter), com as regras como rede de segurança
 - [x] Simulador, painel do hospital e página inicial (PWA)
 - [x] Deploy na Vercel com Upstash Redis e painel protegido por senha
 - [x] Vídeo de demonstração no simulador
-- [ ] Ligar o WhatsApp: variáveis da Meta, webhook verificado e token permanente (F5.5, F5.6)
-- [ ] Conversa completa no WhatsApp real, gravada em vídeo (F3.6, F3.7)
+- [x] Ligar o WhatsApp: variáveis da Meta, webhook verificado e app publicado (F5.5, F5.6)
+- [ ] Conversa completa no WhatsApp real (F3.7): bloqueada até a verificação da empresa na Meta, que exige CNPJ
 - [ ] Alinhar a apresentação aos itens 2 e 4 do edital e montar os slides (F6.4, F6.5)
 - [ ] Ensaio geral cronometrado (F6.6)
 - [ ] Revisão do conteúdo de primeiros socorros por profissional de saúde
