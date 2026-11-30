@@ -402,12 +402,14 @@ com regras explicáveis e o hospital informado antes da chegada.
 
 | Integrante | RA | Papel principal | GitHub |
 |---|---|---|---|
-| _Pedro Paro de Souza Campos_ | _2026109647_ | _Desenvolvimento, testes e integração_ | [@pedroparosc](https://github.com/pedroparosc) |
-| _preencher_ | _preencher_ | _preencher_ | |
-| _preencher_ | _preencher_ | _preencher_ | |
-| _preencher_ | _preencher_ | _preencher_ | |
+| Arthur Henrique | 2026102081 | _preencher_ | |
+| Eric Massaki | 2026107457 | _preencher_ | |
+| Gabriel de Oliveira Souza | 2026108702 | _preencher_ | [@gabrielsouza-IAengineer](https://github.com/gabrielsouza-IAengineer) |
+| Pedro Paro de Souza Campos | 2026109647 | Desenvolvimento, testes e integração | [@pedroparosc](https://github.com/pedroparosc) |
+| Victor França Bonavolontá | 2026109090 | _preencher_ | |
+| Yuri Henrique Araújo Pires | 2026104657 | _preencher_ | |
 
-> Cada integrante completa a própria linha (nome completo, RA, papel e usuário do GitHub) com a
+> Cada integrante completa na própria linha o papel principal e o usuário do GitHub, com a
 > própria conta. Essa edição já conta como contribuição registrada no histórico. Sugestão de
 > divisão de falas da apresentação em [docs/APRESENTACAO.md](docs/APRESENTACAO.md#4-divisão-de-falas-sugestão-para-4-integrantes).
 
