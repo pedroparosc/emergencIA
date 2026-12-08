@@ -134,7 +134,7 @@ corte, engasgo, choque elétrico, intoxicação, afogamento e outros.
 | [docs/API.md](docs/API.md) | Referência de todas as rotas de API | ✅ |
 | [docs/ARQUITETURA.md](docs/ARQUITETURA.md) | Guia do código, decisões técnicas e como estender | ✅ |
 | [docs/APRESENTACAO.md](docs/APRESENTACAO.md) | Roteiro da apresentação, demo ao vivo com plano B e perguntas da banca | 📝 Falta alinhar aos itens 2 e 4 do edital |
-| [docs/demo/emergencia-demo.mp4](docs/demo/emergencia-demo.mp4) | Vídeo de demonstração (2 min): caso grave com chamado ao hospital e caso leve | ✅ No simulador |
+| [docs/demo/emergencia-demo.mp4](docs/demo/emergencia-demo.mp4) | Vídeo de demonstração (2 min): caso grave com chamado ao hospital, relato entendido pela IA com endereço digitado e caso leve | ✅ No simulador |
 | [.env.example](.env.example) | Todas as variáveis de ambiente, comentadas | ✅ |
 
 ---

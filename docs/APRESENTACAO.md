@@ -58,8 +58,13 @@ os números. Fontes sugeridas para pesquisar:
 ## 3. Roteiro da demonstração ao vivo
 
 **Preparação (antes de subir no palco):** painel `/hospital` aberto e logado numa aba do notebook
-projetado; simulador `/simulador` aberta em outra aba (ou no celular espelhado), já reiniciado;
+projetado, com o botão **🧪 Simulações** ligado (vermelho), senão os chamados do simulador não
+aparecem; simulador `/simulador` aberto em outra aba (ou no celular espelhado), já reiniciado;
 `/api/health` conferido (`simulator: true`).
+
+> ⚠️ **Limite do simulador:** 3 chamados por hora por conexão de internet (IP). No Wi-Fi da
+> faculdade, o ensaio e o público podem gastar esse limite. Use a internet do celular (4G/5G) na
+> demo e não abra chamados nela na hora anterior, ou aumente `SIMULATOR_MAX_ALERTS_PER_HOUR` na Vercel.
 
 > A demonstração é feita no **simulador web**, que usa exatamente o mesmo motor de triagem, IA e
 > chamados do bot do WhatsApp. O canal WhatsApp está integrado, mas a Meta só libera o envio de
@@ -80,7 +85,8 @@ projetado; simulador `/simulador` aberta em outra aba (ou no celular espelhado),
 **Plano B (sem internet ou site fora do ar):**
 1. Rodar localmente (`npm run dev`) no notebook e usar `http://localhost:3000/simulador` com o
    botão *"Usar local de demonstração"*, que não depende do GPS.
-2. Último recurso: **vídeo gravado**. Há um vídeo de 2 min do fluxo principal no simulador em
+2. Último recurso: **vídeo gravado**. Há um vídeo de 2 min, sem áudio, com caso grave, IA com
+   endereço digitado e caso leve em
    [`docs/demo/emergencia-demo.mp4`](demo/emergencia-demo.mp4), regravável com `scripts/record-demo.js`.
 
 ## 4. Divisão de falas (sugestão para 4 integrantes)
@@ -129,8 +135,9 @@ Evidências disponíveis para citar:
 
 - [ ] `/api/health` com `store: redis`, `simulator: true`, `dashboard: token` e o modelo em `ai`
 - [ ] Simulador aberto e reiniciado (botão *Reiniciar*)
-- [ ] Painel `/hospital` aberto e logado; chamados de teste antigos finalizados
+- [ ] Painel `/hospital` aberto e logado, com **🧪 Simulações** ligado; chamados de teste antigos finalizados
 - [ ] Se usar o celular: carregado, espelhamento testado, modo "não perturbe" ligado
+- [ ] Notebook na internet do celular, com menos de 3 chamados de simulação na última hora
 - [ ] Vídeo da demo (plano B) no notebook, offline
 - [ ] QR code do slide 12 testado
 - [ ] Ensaio cronometrado feito pelo menos 2 vezes
