@@ -1,18 +1,25 @@
 // Grava o vídeo de demonstração do emergencIA: simulador do WhatsApp ("celular", à esquerda) e
-// painel do hospital (à direita), com legendas de cada etapa do fluxo principal.
+// painel do hospital (à direita), com legendas de cada etapa. Três casos:
+//   1. grave, com GPS; 2. relato que só a IA entende + endereço digitado; 3. leve, com negação.
 //
-// Pré-requisitos: Playwright com Chromium (npm i -D playwright && npx playwright install chromium),
-// ffmpeg, e o app rodando em http://localhost:3100 SEM DASHBOARD_TOKEN e com o banco vazio:
-//   npm run build && npx next start -p 3100
-// Gravar:   node scripts/record-demo.js /pasta/de/saida
-// Converter: ffmpeg -i /pasta/de/saida/*.webm -c:v libx264 -crf 20 -pix_fmt yuv420p -an docs/demo/emergencia-demo.mp4
-//
-// O mapa do painel precisa de acesso a www.openstreetmap.org e tile.openstreetmap.org.
-const { chromium } = require('playwright');
+// Pré-requisitos: Google Chrome, playwright-core (npm i --no-save playwright-core), ffmpeg no PATH
+// (ou o caminho em FFMPEG) e internet (mapa, geocodificação e IA).
+// O app precisa rodar em http://localhost:3100 com o banco EM MEMÓRIA e vazio, sem DASHBOARD_TOKEN
+// e com OPENROUTER_API_KEY. Variáveis vazias vencem o .env.local, para nunca gravar em produção:
+//   npm run build
+//   DASHBOARD_TOKEN= KV_REST_API_URL= KV_REST_API_TOKEN= ALLOW_INSECURE_DEFAULTS=true \
+//   ENABLE_SIMULATOR=true SIMULATOR_MAX_MESSAGES_PER_MINUTE=500 SIMULATOR_MAX_POLLS_PER_MINUTE=500 \
+//   npx next start -p 3100
+// Gravar: node scripts/record-demo.js /pasta/temporaria docs/demo/emergencia-demo.mp4
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require('playwright-core');
 
 const BASE = 'http://localhost:3100';
-const W = 1600, H = 900;
-const outDir = process.argv[2];
+const W = 1600, H = 900, SCALE = 1.2; // 1600x900 na página, 1920x1080 no vídeo
+const [outDir, outFile] = process.argv.slice(2);
+if (!outDir || !outFile) throw new Error('Uso: node scripts/record-demo.js <pasta temporária> <saida.mp4>');
 
 const STAGE = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><style>
   *{box-sizing:border-box} body{margin:0;width:${W}px;height:${H}px;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -33,17 +40,21 @@ const STAGE = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><st
 </style></head><body>
   <div id="cap"><span class="step" id="step">emergencIA</span><span class="txt" id="txt"></span></div>
   <div id="row">
-    <div><p class="lbl">📱 Usuário — WhatsApp (simulador)</p><iframe id="phone" allow="geolocation"></iframe></div>
+    <div><p class="lbl">📱 Usuário — simulador do WhatsApp</p><iframe id="phone" allow="geolocation"></iframe></div>
     <div><p class="lbl">🏥 Hospital — painel de chamados</p><iframe id="dash"></iframe></div>
   </div>
   <div id="card"></div>
 </body></html>`;
 
 (async () => {
-  const browser = await chromium.launch();
+  const health = await (await fetch(BASE + '/api/health')).json();
+  if (health.store !== 'memory' || !health.ai || !health.simulator) {
+    throw new Error('Servidor fora do esperado (precisa de store=memory, IA e simulador): ' + JSON.stringify(health));
+  }
+  const browser = await chromium.launch({ channel: 'chrome' });
   const context = await browser.newContext({
     viewport: { width: W, height: H },
-    recordVideo: { dir: outDir, size: { width: W, height: H } },
+    deviceScaleFactor: SCALE,
     geolocation: { latitude: -23.5614, longitude: -46.6559 }, // Av. Paulista, São Paulo
     permissions: ['geolocation'],
     locale: 'pt-BR',
@@ -54,7 +65,22 @@ const STAGE = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><st
   const log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s ${m}`);
   const wait = (ms) => page.waitForTimeout(ms);
 
-  await page.setContent(STAGE);
+  // O palco é servido na mesma origem do app: assim o GPS e o localStorage funcionam nos iframes.
+  await page.route(BASE + '/__palco', (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: STAGE }));
+  await page.goto(BASE + '/__palco');
+
+  // Captura quadro a quadro (bem mais nítida que o recordVideo do Playwright).
+  const framesDir = path.join(outDir, 'frames');
+  fs.rmSync(framesDir, { recursive: true, force: true });
+  fs.mkdirSync(framesDir, { recursive: true });
+  const frames = [];
+  const cdp = await context.newCDPSession(page);
+  cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
+    const file = path.join(framesDir, `${String(frames.length).padStart(6, '0')}.jpg`);
+    fs.writeFileSync(file, Buffer.from(data, 'base64'));
+    frames.push({ file, at: metadata.timestamp });
+    cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
+  });
   const phone = page.frameLocator('#phone');
   const dash = page.frameLocator('#dash');
 
@@ -75,104 +101,139 @@ const STAGE = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><st
   const scrollChat = (to) => phone.locator('.sim-log').evaluate((el, pos) => el.scrollTo({ top: pos === 'end' ? el.scrollHeight : pos, behavior: 'smooth' }), to);
   const botIdle = () => phone.locator('.typing').waitFor({ state: 'detached' });
 
+  /** Rola o chat até a última mensagem do bot que contém o texto. */
+  const showBubble = (text) => phone.locator('.sim-log').evaluate((el, t) => {
+    const b = [...el.querySelectorAll('.bubble.bot')].filter((x) => x.textContent.includes(t)).pop();
+    if (b) el.scrollTo({ top: el.scrollTop + b.getBoundingClientRect().top - el.getBoundingClientRect().top - 8, behavior: 'smooth' });
+  }, text);
+  const say = async (text) => {
+    await click(phone.locator('#sim-text'));
+    await phone.locator('#sim-text').pressSequentially(text, { delay: 55 });
+    await wait(600);
+    await click(phone.getByRole('button', { name: 'Enviar', exact: true }));
+    await wait(200);
+    await botIdle();
+  };
+
   // ---------------- Abertura ----------------
-  await card('<h1>🚑 emergencIA</h1><p>Primeiros socorros no WhatsApp com acionamento automático do hospital mais próximo</p><p style="opacity:.8;font-size:22px">Demonstração do protótipo · FMU Tech Inovação 2026.2</p>');
+  await card('<h1>🚑 emergencIA</h1><p>Primeiros socorros por conversa, com acionamento automático do hospital mais próximo</p><p style="opacity:.8;font-size:22px">Demonstração do protótipo · FMU Tech Inovação 2026.2</p>');
   await page.evaluate((b) => { document.getElementById('phone').src = b + '/'; document.getElementById('dash').src = b + '/hospital'; }, BASE);
-  await wait(5500);
+  await dash.getByRole('button', { name: /Simulações/ }).waitFor();
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: W * SCALE, maxHeight: H * SCALE });
+  await wait(4500);
   await hideCard();
   log('abertura');
 
-  // ---------------- Página inicial ----------------
-  await caption('Web mobile', 'Página do serviço no celular: acesso ao WhatsApp, ao simulador e ao 192');
+  // ---------------- Página inicial e painel ----------------
+  await caption('Web mobile', 'Página do serviço no celular: nada para instalar, com acesso ao simulador e ao 192');
   await wait(3500);
-  await phone.locator('body').evaluate(() => window.scrollTo({ top: 520, behavior: 'smooth' }));
-  await wait(3000);
-  await phone.locator('body').evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  await caption('Painel', 'No hospital, os chamados de simulação ficam separados dos reais: aqui ligamos a exibição');
   await wait(1500);
+  await click(dash.getByRole('button', { name: /Simulações/ }).first());
+  await wait(2500);
   await click(phone.getByRole('link', { name: /Testar no simulador/ }));
   await phone.locator('#sim-text').waitFor();
-  await wait(1500);
+  await wait(1000);
   log('home');
 
-  // ---------------- Caso grave ----------------
+  // ---------------- Caso 1: grave, com GPS ----------------
   await caption('1 · Relato', 'O usuário descreve o acidente com as próprias palavras');
-  await wait(1500);
-  await click(phone.locator('#sim-text'));
-  await phone.locator('#sim-text').pressSequentially('Meu pai caiu da escada e não acorda', { delay: 70 });
-  await wait(800);
-  await click(phone.getByRole('button', { name: 'Enviar' }));
-  await botIdle();
-  log('relato enviado');
-
+  await wait(1000);
+  await say('Meu pai caiu da escada e não acorda');
   await caption('2 · Triagem', 'Queda + vítima desacordada → gravidade CRÍTICA, sem perder tempo com perguntas');
-  await wait(300);
-  await scrollChat(0);
+  await showBubble('CASO GRAVE');
   await wait(5000);
   await caption('3 · Orientação', 'Instruções imediatas: checar a respiração, posição lateral ou massagem cardíaca (RCP)');
-  await phone.locator('.sim-log').evaluate((el) => el.scrollTo({ top: el.scrollHeight * 0.38, behavior: 'smooth' }));
-  await wait(8500);
+  await showBubble('Vítima desacordada');
+  await wait(7000);
   await caption('4 · Localização', 'O bot pede a localização, com consentimento para compartilhar com o hospital');
   await scrollChat('end');
-  await wait(5000);
+  await wait(4500);
   await click(phone.getByRole('button', { name: '📍 Enviar localização' }));
   await phone.getByText(/Chamado aberto/).waitFor();
   await botIdle();
-  log('chamado aberto');
-
   await caption('5 · Chamado aberto', 'O hospital mais próximo é acionado e o usuário recebe o protocolo');
-  // Mostra a confirmação do chamado (primeira resposta depois da localização).
-  await phone.locator('.sim-log').evaluate((el) => {
-    const b = [...el.querySelectorAll('.bubble.bot')].find((x) => x.textContent.includes('Chamado aberto'));
-    if (b) el.scrollTo({ top: el.scrollTop + b.getBoundingClientRect().top - el.getBoundingClientRect().top - 8, behavior: 'smooth' });
-  });
-  await wait(7500);
+  await showBubble('Chamado aberto');
+  await wait(6000);
+  log('chamado 1');
 
-  // ---------------- Painel do hospital ----------------
-  await caption('6 · Hospital', 'O chamado chega ao painel em tempo real: gravidade, motivo, mapa, rota e contato');
+  await caption('6 · Hospital', 'O chamado chega ao painel em segundos: gravidade, motivo, mapa, rota e contato');
   await dash.locator('.alert-item').first().waitFor({ timeout: 15000 });
-  await wait(1500);
   await dash.locator('iframe.map').waitFor();
-  await wait(9000);
-  log('painel');
-
+  await wait(8000);
   await caption('7 · Resposta', 'O hospital confirma o envio da equipe…');
-  await wait(1500);
+  await wait(1000);
   await click(dash.getByRole('button', { name: /Equipe a caminho/ }));
-  await caption('7 · Resposta', '…e a família é avisada na hora pelo WhatsApp');
   await phone.getByText('Equipe a caminho!').waitFor({ timeout: 15000 });
-  await scrollChat('end');
-  await wait(9000);
+  await caption('7 · Resposta', '…e a família é avisada na hora, na própria conversa');
+  await showBubble('Equipe a caminho!');
+  await wait(6000);
   log('status');
 
-  // ---------------- Caso leve ----------------
-  await caption('Caso leve', 'Nem todo caso vira chamado: aqui a triagem faz perguntas rápidas de sim/não');
+  // ---------------- Caso 2: IA + endereço digitado ----------------
+  await caption('IA na triagem', 'E se a pessoa escrever de um jeito que as regras não reconhecem?');
   await click(phone.getByRole('button', { name: 'Reiniciar' }));
-  await wait(1200);
-  await click(phone.locator('#sim-text'));
-  await phone.locator('#sim-text').pressSequentially('Cortei o dedo com uma faca', { delay: 70 });
-  await click(phone.getByRole('button', { name: 'Enviar' }));
-  await botIdle();
-  await wait(2500);
+  await wait(1500);
+  await say('Meu avô tá todo mole no sofá, não fala nada');
+  await phone.getByText(/identificado pela IA/).waitFor({ timeout: 10000 });
+  await caption('IA na triagem', 'A IA entende o relato e identifica uma vítima inconsciente → gravidade CRÍTICA');
+  await showBubble('CASO GRAVE');
+  await wait(7000);
+  await caption('Sem GPS', 'Não consegue enviar a localização? Basta digitar o endereço');
+  await scrollChat('end');
+  await wait(2000);
+  await say('Rua Domingos de Morais, 2564, Vila Mariana');
+  await phone.getByText(/de forma/).waitFor({ timeout: 10000 });
+  await caption('Sem GPS', 'O endereço vira um ponto aproximado no mapa, e o hospital mais próximo dali é acionado');
+  await showBubble('Chamado aberto');
+  await wait(5000);
+  await dash.locator('.alert-item').nth(1).waitFor({ timeout: 15000 });
+  await click(dash.locator('.alert-item', { hasText: 'NOVO' }).or(dash.locator('.alert-item', { hasText: 'Novo' })).first());
+  await caption('Sem GPS', 'O hospital vê o aviso de localização aproximada e o motivo identificado pela IA');
+  await dash.getByText(/calculada a partir do endereço/).waitFor({ timeout: 10000 });
+  await wait(7500);
+  log('IA e endereço');
+
+  // ---------------- Caso 3: leve, com negação ----------------
+  await caption('Caso leve', 'Nem todo caso vira chamado, e o bot entende a negação: “não está sangrando muito”');
+  await click(phone.getByRole('button', { name: 'Reiniciar' }));
+  await wait(1000);
+  await say('Cortei o dedo com uma faca, mas não está sangrando muito');
+  await wait(3000);
+  await caption('Caso leve', 'Sem sinal de risco, a triagem segue com perguntas rápidas de sim/não');
   for (const answer of ['✅ Sim', '❌ Não', '❌ Não', '❌ Não']) {
     await click(phone.locator('.bubble-actions button:not([disabled])', { hasText: answer }).last());
+    await wait(200);
     await botIdle();
-    await wait(2700);
+    await wait(1800);
   }
   await caption('Caso leve', 'Gravidade BAIXA: cuidados em casa e sinais de alerta. Se piorar, um toque aciona o hospital');
-  await phone.locator('.sim-log').evaluate((el) => {
-    const b = [...el.querySelectorAll('.bubble.bot')].find((x) => x.textContent.includes('Gravidade'));
-    if (b) el.scrollTo({ top: el.scrollTop + b.getBoundingClientRect().top - el.getBoundingClientRect().top - 8, behavior: 'smooth' });
-  });
-  await wait(7000);
-  await scrollChat('end');
+  await showBubble('Gravidade');
   await wait(6000);
+  await scrollChat('end');
+  await wait(3500);
   log('caso leve');
 
   // ---------------- Encerramento ----------------
-  await card('<h1>🚑 emergencIA</h1><p>Orienta · Avalia a gravidade · Aciona o hospital mais próximo com a localização</p><p style="font-size:22px;opacity:.85">github.com/pedroparosc/emergencIA</p><p style="font-size:20px;opacity:.85;margin-top:28px">⚠️ Protótipo acadêmico. Em emergência, ligue 192 (SAMU) ou 193 (Bombeiros).</p>');
-  await wait(6000);
-  log('fim');
+  await card('<h1>🚑 emergencIA</h1><p>Orienta · Avalia a gravidade · Aciona o hospital mais próximo com a localização</p><p style="font-size:28px;font-weight:700;margin-top:24px">emergenc-ia-gules.vercel.app</p><p style="font-size:20px;opacity:.85">github.com/pedroparosc/emergencIA</p><p style="font-size:20px;opacity:.85;margin-top:28px">⚠️ Protótipo acadêmico. Em emergência, ligue 192 (SAMU) ou 193 (Bombeiros).</p>');
+  await wait(5000);
+  const end = Date.now() / 1000;
+  await cdp.send('Page.stopScreencast');
+  log(`fim (${frames.length} quadros)`);
 
   await context.close();
   await browser.close();
+
+  // Monta o vídeo respeitando o tempo real de cada quadro.
+  const list = frames.map((f, i) => {
+    const next = frames[i + 1]?.at ?? end;
+    return `file '${f.file.replace(/\\/g, '/')}'\nduration ${Math.max(0.001, next - f.at).toFixed(4)}`;
+  });
+  list.push(`file '${frames[frames.length - 1].file.replace(/\\/g, '/')}'`);
+  const listFile = path.join(outDir, 'frames.txt');
+  fs.writeFileSync(listFile, list.join('\n'));
+  execFileSync(process.env.FFMPEG || 'ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', listFile,
+    '-vf', `scale=${W * SCALE}:${H * SCALE}:out_color_matrix=bt709:out_range=tv,fps=30,format=yuv420p`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '21',
+    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart', '-an', outFile], { stdio: 'inherit' });
+  console.log('Vídeo salvo em', outFile);
 })().catch((e) => { console.error(e); process.exit(1); });
